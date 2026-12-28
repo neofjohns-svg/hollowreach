@@ -26,7 +26,7 @@ export const DEFAULTS = {
   launchPush: 0.15,        // once the hand has pushed it this far off a floor...
   launchPushWall: 0.2,     // ...or off a wall, where most contacts are catches and climbing holds
   maxPush: 14,             // hands never move the body faster than this (m/s): absorbs tracking glitches
-  unstickDist: 0.9,        // give up an anchor when the controller is this far away
+  unstickDist: 0.22,       // a hand caught behind an edge comes free once the controller is this far away in the open
   handRadius: 0.055,
   headRadius: 0.19,
   chestRadius: 0.15,
@@ -160,7 +160,7 @@ export class Locomotor {
   }
 
   /**
-   * Advance one frame. input = { head, hands:[l,r], grip:[bool,bool], crouch } in metres in
+   * Advance one frame. input = { head, hands:[l,r], grip:[bool,bool], crouch, facing (head yaw) } in metres in
    * tracking space, already multiplied by the player's calibration * size.
    */
   update(dt, input) {
@@ -190,6 +190,7 @@ export class Locomotor {
     // 2. hands: how far must the body move so that blocked hands stay on their anchor?
     const mv = set(T.mv, 0, 0, 0); let n = 0, launched = false, skimN = null, touchN = null;
     if (wasFree) { copy(this.glide, this.vel); copy(this.entry, this.vel); this.fresh = true; }
+    const face = this.yaw + (input.facing || 0), fx = -Math.sin(face), fz = -Math.cos(face);
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, want);
       if (h.ghost) continue;
@@ -217,15 +218,19 @@ export class Locomotor {
         // the hand comes free and the launch keeps its speed, even though a real arm slows before it stops.
         const leave = dot(this.vel, h.normal), push = dot(h.off, h.normal);
         h.push = h.was ? h.push + push : 0;
-        if (!grip && h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && push < 0.75 * leave * dt) { launched = true; continue; }
+        if (!grip && h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && dot(h.off, this.vel) < 0.75 * dot(this.vel, this.vel) * dt) { launched = true; continue; }
         // A hand slower than the glide would brake it. Let brief touches skim; one that stays down grips.
         if (!h.was) h.slow = 0; h.skim = false;
         const G = this.glide, gn = dot(G, h.normal), gx = G.x - gn * h.normal.x, gy = G.y - gn * h.normal.y, gz = G.z - gn * h.normal.z, gt = Math.hypot(gx, gy, gz);
         const floor = h.normal.y > 0.6, falling = !floor && gy < -0.5 * gt; // grabbing a wall in a fall always grips
         const drive = gt > 1e-6 ? (h.off.x * gx + h.off.y * gy + h.off.z * gz) / gt / dt + (wasFree ? gt : 0) : 0; // speed this hand gives along the glide
         const o = this.hands[1 - i], led = o.was && o.slow === 0; // the other hand is doing the work: this one must not fight it
-        if (drive < 0.92 * gt) h.slow = led ? Math.max(dt, Math.min(h.slow, p.skim * 0.3)) : h.slow + dt; else h.slow = 0;
-        if (!grip && !falling && gt > p.skimSpeed && h.slow > 0 && h.slow < p.skim * (floor ? 1 : 0.45) && !(gt < p.skimHold && -drive > gt * 0.7)) {
+        // Travelling the way the player faces, a hand moving forwards is being brought back for the next push: it always slides.
+        // Drifting backwards, a hand pulling the player forwards always wins.
+        const ahead = gt > 1e-6 ? (gx * fx + gz * fz) / gt : 0, bring = gt > 1e-6 ? (local.x * gx + local.y * gy + local.z * gz) / gt / dt : 0;
+        const back = floor && ahead > 0.3 && bring > 0.6 * s, turn = floor && ahead < -0.3 && drive < 0;
+        if (back) h.slow = dt; else if (drive < 0.92 * gt) h.slow = led ? Math.max(dt, Math.min(h.slow, p.skim * 0.3)) : h.slow + dt; else h.slow = 0;
+        if (!grip && !falling && gt > p.skimSpeed && h.slow > 0 && h.slow < p.skim * (floor ? 1 : gy > 0.5 * gt ? 0.9 : 0.45) && !turn && !(gt < p.skimHold && -drive > gt * 0.7 && !back)) {
           const k = wasFree ? 0 : dt; // in flight the step above already moved the body
           h.skim = true; skimN = h.normal; set(h.off, h.normal.x * push + gx * k, h.normal.y * push + gy * k, h.normal.z * push + gz * k);
         }

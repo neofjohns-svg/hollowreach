@@ -20,13 +20,14 @@ class Conn {
 export function createServer({ dataDir = null, dist = null, tls = null, fast = 0, log = () => {}, maxPerIp = 24, pickMonster = null /* tests only */ } = {}) {
   const srv = { rooms: new Map(), conns: new Set(), profiles: new Profiles(dataDir), stats: { rejected: 0, reasons: {}, tagRejected: 0 }, fast, log, pickMonster, t0: Date.now(), now: () => Date.now() - srv.t0, level: (p) => levelFor(p.xp), report(r) { log('report ' + JSON.stringify(r)); if (dataDir) fs.appendFile(path.join(dataDir, 'reports.jsonl'), JSON.stringify(r) + '\n', () => {}); } };
 
+  let build; try { build = JSON.parse(fs.readFileSync(path.join(dist, 'build.json'), 'utf8')).build; } catch { /* tests run without a client build */ }
   const handler = (req, res) => {
     let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }
     if (p === '/healthz') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, rooms: srv.rooms.size, players: srv.conns.size })); return; }
     if (!dist) { res.writeHead(404).end(); return; }
     if (p === '/' || /^\/[A-Za-z]{5}$/.test(p)) p = '/index.html'; // /ABCDE = room link
     const f = path.normalize(path.join(dist, p)); if (!f.startsWith(path.resolve(dist) + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile() || f.endsWith('.gz')) { res.writeHead(404).end('Not found'); return; }
-    const h = { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': p === '/index.html' ? 'no-cache' : 'public, max-age=3600', 'x-content-type-options': 'nosniff', 'permissions-policy': 'xr-spatial-tracking=(self), microphone=(self)', 'referrer-policy': 'no-referrer' };
+    const h = { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': /[?&]v=/.test(req.url) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff', 'permissions-policy': 'xr-spatial-tracking=(self), microphone=(self)', 'referrer-policy': 'no-referrer' };
     const gz = /gzip/.test(req.headers['accept-encoding'] || '') && fs.existsSync(f + '.gz'); if (gz) h['content-encoding'] = 'gzip'; res.writeHead(200, h); fs.createReadStream(gz ? f + '.gz' : f).pipe(res);
   };
   const web = tls ? https.createServer(tls, handler) : http.createServer(handler);
@@ -40,7 +41,7 @@ export function createServer({ dataDir = null, dist = null, tls = null, fast = 0
     if (d.t === 'ping') return c.json({ t: 'pong', c: d.c, s: srv.now() });
     if (d.t === 'hello') {
       if (c.profile) return; if (d.v !== VERSION) { c.json({ t: 'err', m: 'The game was updated. Reload the page.', fatal: true }); return c.close(4002, 'version'); }
-      const { profile, token } = srv.profiles.login(d.token); c.profile = profile; c.json({ t: 'welcome', token, p: srv.profiles.view(profile), s: srv.now() });
+      const { profile, token } = srv.profiles.login(d.token); c.profile = profile; c.json({ t: 'welcome', b: build, token, p: srv.profiles.view(profile), s: srv.now() });
       for (const r of srv.rooms.values()) for (const m of r.all) if (m.profile === profile) return r.rejoin(m, c); // resume where they left off
       return;
     }

@@ -18,7 +18,7 @@ export class Bot {
   on(d) {
     if (d.t === 'welcome') { this.token = d.token; this.profile = d.p; } if (d.t === 'profile') this.profile = d.p; if (d.t === 'room') { this.room = d; this.me = d.players.find((p) => p.slot === d.you); } if (d.t === 'obj') this.obj = d;
     if (d.t === 'spawn') { this.map = d.map; this.role = d.role; this.pos = { ...d.pos }; this.epoch = d.epoch; this.path = []; this.handsAt = null; } if (d.t === 'ghost') this.role = 'ghost';
-    if (d.t === 'correct') { this.corrections.push(d.why); this.epoch = d.epoch; this.pos = { ...d.pos }; this.path = []; } if (d.t === 'ev') this.ev.push(d); if (d.t === 'err') this.err = d.m; if (d.t === 'reward') this.reward = d; if (d.t === 'left') this.room = null;
+    if (d.t === 'correct') { this.corrections.push(d.why); this.epoch = d.epoch; this.pos = { ...d.pos }; const g = this.path.length && this.goal; this.path = []; if (g && d.why === 'door') setTimeout(() => { if (!this.path.length && this.goal === g && this.map) this.goto(g); }, 350); } if (d.t === 'ev') this.ev.push(d); if (d.t === 'err') this.err = d.m; if (d.t === 'reward') this.reward = d; if (d.t === 'left') this.room = null;
     this.waiters = this.waiters.filter(([f, r]) => { if (f(this)) { r(this); return false; } return true; });
   }
   until(f, ms = 8000, what = f.toString()) { return new Promise((ok, no) => { if (f(this)) return ok(this); let k; const t = setInterval(() => { if (f(this)) { clearInterval(t); clearTimeout(k); ok(this); } }, 20); k = setTimeout(() => { clearInterval(t); no(new Error('timeout: ' + what)); }, ms); }); }
