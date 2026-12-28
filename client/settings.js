@@ -4,7 +4,6 @@ export const OPTIONS = {
   turn: { label: 'Turning', values: ['snap30', 'snap45', 'snap60', 'smooth', 'off'], names: ['Snap 30°', 'Snap 45°', 'Snap 60°', 'Smooth', 'Off'], tab: 'move' },
   jump: { label: 'Push strength', values: [0.95, 1.05, 1.15, 1.25], names: ['Gentle', 'Soft', 'Standard', 'Springy'], tab: 'move' },
   stance: { label: 'Body height', values: [0.46, 0.5, 0.55], names: ['Low', 'Standard', 'High'], tab: 'move' },
-  grip: { label: 'Side grip', values: [false, true], names: ['No sliding', 'No sliding, holds on'], tab: 'move' },
   vignette: { label: 'Comfort vignette', values: [0, 0.5, 1], names: ['Off', 'Light', 'Strong'], tab: 'move' },
   haptics: { label: 'Hand rumble', values: [0, 0.5, 1], names: ['Off', 'Light', 'Full'], tab: 'move' },
   horror: { label: 'Horror intensity', values: [0, 1, 2], names: ['Mild', 'Normal', 'Intense'], tab: 'horror' },
@@ -16,7 +15,7 @@ export const OPTIONS = {
   mic: { label: 'My microphone', values: [false, true], names: ['Muted', 'Open'], tab: 'sound' },
   res: { label: 'Sharpness (next launch)', values: [0.8, 1, 1.2], names: ['Fast', 'Standard', 'Sharp'], tab: 'sound' },
 };
-const DEF = { turn: 'snap45', jump: 1.15, stance: 0.5, grip: false, vignette: 0, haptics: 1, horror: 1, flash: 1, bright: 1, master: 0.75, music: 0.75, voice: 1, mic: true, res: 1, eye: 0, scale: 1 };
+const DEF = { turn: 'snap45', jump: 1.15, stance: 0.5, vignette: 0, haptics: 1, horror: 1, flash: 1, bright: 1, master: 0.75, music: 0.75, voice: 1, mic: true, res: 1, eye: 0, scale: 1 };
 export const settings = { ...DEF };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage unavailable: defaults */ }
 for (const k in OPTIONS) if (!OPTIONS[k].values.includes(settings[k])) settings[k] = DEF[k];

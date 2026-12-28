@@ -2,7 +2,7 @@
 import WebSocket from 'ws';
 import { Nav } from '../shared/nav.js'; import { staticWorld, getMap } from '../shared/maps/index.js'; import { MASK_MONSTER, MASK_RUNNER } from '../shared/collision.js';
 import { encodePose, decodeSnap, VERSION, F_GROUND } from '../shared/protocol.js'; import { dist } from '../shared/math.js';
-const navs = {}; const navFor = (map, mon) => (navs[map + mon] ??= new Nav(staticWorld(map), mon ? { radius: 0.3, reach: 2, mask: MASK_MONSTER } : { mask: MASK_RUNNER, reach: 1.5 }));
+const navs = {}; const navFor = (map, mon) => (navs[map + mon] ??= new Nav(staticWorld(map), mon ? { radius: 0.4, reach: 2.8, mask: MASK_MONSTER } : { mask: MASK_RUNNER, reach: 1.5 }));
 export class Bot {
   constructor(url, { token, speed = 4, insecure } = {}) { Object.assign(this, { url, token, speed, insecure }); this.ev = []; this.log = []; this.peers = {}; this.voice = 0; this.corrections = []; this.pos = null; this.path = []; this.handsAt = null; this.waiters = []; }
   connect() {
@@ -26,8 +26,13 @@ export class Bot {
   step(dt) {
     if (!this.pos || this.ws.readyState !== 1) return; let d = this.speed * dt;
     while (d > 0 && this.path.length) { const q = this.path[0], l = dist(q, this.pos); if (l <= d) { this.pos = { ...q }; this.path.shift(); d -= l; } else { const k = d / l; this.pos.x += (q.x - this.pos.x) * k; this.pos.y += (q.y - this.pos.y) * k; this.pos.z += (q.z - this.pos.z) * k; d = 0; } }
-    const I = { x: 0, y: 0, z: 0, w: 1 }, h = (s) => (this.handsAt ? { p: this.handsAt, q: I } : { p: { x: this.pos.x + s * 0.25, y: this.pos.y - 0.4, z: this.pos.z }, q: I });
+    const I = { x: 0, y: 0, z: 0, w: 1 }, h = (s) => (this.handsAt ? { p: Array.isArray(this.handsAt) ? this.handsAt[s < 0 ? 0 : 1] : this.handsAt, q: I } : { p: { x: this.pos.x + s * 0.25, y: this.pos.y - 0.4, z: this.pos.z }, q: I });
     this.ws.send(encodePose(this.epoch, F_GROUND, this.srvT || 0, { head: { p: this.pos, q: I }, hands: [h(-1), h(1)] }));
+  }
+  /** As the monster, within reach of a runner: grab them by the neck, then pull the head off. `at` gives their latest position. */
+  async kill(slot, at) {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)); this.path = []; this.handsAt = { ...at() }; await wait(130); const n = this.ev.length; this.send({ t: 'grab', slot, hand: 0, time: this.srvT }); await wait(180); if (!this.ev.slice(n).some((e) => e.e === 'grab' && e.slot === slot)) { this.handsAt = null; return false; }
+    const p = { ...this.pos }; this.handsAt = [{ x: p.x - 0.3, y: p.y, z: p.z }, { x: p.x - 0.2, y: p.y + 0.3, z: p.z }]; await wait(450); this.handsAt = [{ x: p.x - 0.3, y: p.y, z: p.z }, { x: p.x + 0.8, y: p.y + 0.5, z: p.z }]; await wait(130); this.send({ t: 'rip' }); await wait(200); this.handsAt = null; return this.ev.slice(n).some((e) => e.e === 'rip' && e.slot === slot);
   }
   close() { clearInterval(this.timer); this.ws.close(); }
 }

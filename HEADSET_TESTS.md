@@ -10,11 +10,16 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 **Movement feel**: tune in `DEFAULTS`, `shared/locomotion.js`
 - [ ] Running, jumping, climbing and wall bounces feel good in the empty lobby (`jumpMultiplier`, `maxJumpSpeed`, `historyTime`)
 - [ ] The virtual palm lines up with your real palm (the 0.045 m offset in `readTracking`, `client/main.js`)
-- [ ] Hands slide briefly by default; with the side grip held, that hand plants with no slide and still lets go cleanly
+- [ ] Hands plant firmly without sliding and still let go cleanly
 - [ ] Slamming the floor launches you, fast runs never snag, and climbing still holds (`liftSpeed`, `launchPush`, `launchPushWall`, `skim`, `skin`)
 - [ ] Only your hands touch the floor while running; the body never drags (Settings > Body height, or `restHeight`)
 - [ ] Standing height feels right; try it seated, and with a child's and a tall adult's reach
 - [ ] Fast swings near the headset's tracking limits do not cause jumps
+
+**The Hush**
+- [ ] At twice the size it is comfortable to play and fits through doorways
+- [ ] Grabbing, pulling the head off, throwing the head and dropping someone feel right (`grabRadius`, `ripSpread`)
+- [ ] Being held is frightening, not nauseating
 
 **Comfort**
 - [ ] Snap turn, vignette and the monster's larger scale are comfortable

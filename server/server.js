@@ -18,7 +18,7 @@ class Conn {
 }
 
 export function createServer({ dataDir = null, dist = null, tls = null, fast = 0, log = () => {}, maxPerIp = 24, pickMonster = null /* tests only */ } = {}) {
-  const srv = { rooms: new Map(), conns: new Set(), profiles: new Profiles(dataDir), stats: { rejected: 0, reasons: {}, tagRejected: 0 }, fast, log, pickMonster, t0: Date.now(), now: () => Date.now() - srv.t0, level: (p) => levelFor(p.xp), report(r) { log('report ' + JSON.stringify(r)); if (dataDir) fs.appendFile(path.join(dataDir, 'reports.jsonl'), JSON.stringify(r) + '\n', () => {}); } };
+  const srv = { rooms: new Map(), conns: new Set(), profiles: new Profiles(dataDir), stats: { rejected: 0, reasons: {}, grabRejected: 0, ripRejected: 0 }, fast, log, pickMonster, t0: Date.now(), now: () => Date.now() - srv.t0, level: (p) => levelFor(p.xp), report(r) { log('report ' + JSON.stringify(r)); if (dataDir) fs.appendFile(path.join(dataDir, 'reports.jsonl'), JSON.stringify(r) + '\n', () => {}); } };
 
   let build; try { build = JSON.parse(fs.readFileSync(path.join(dist, 'build.json'), 'utf8')).build; } catch { /* tests run without a client build */ }
   const handler = (req, res) => {

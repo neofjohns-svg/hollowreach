@@ -28,6 +28,8 @@ Any other host that runs a Docker container with WebSockets works too. Keep `/da
 
 Adding a room code to the address (`https://your-host/ABCDE`) joins that room on entering VR.
 
+**Trying the monster alone**: create a private room, choose *Explore maps or try the monster*, then *As the monster*. Practice dummies run, can be grabbed, and come back.
+
 **Testing alone**: create a private room, then start bots with its code (add the address as shown if you used `start:lan`, or `wss://your-host/ws` for a hosted game):
 
 ```bash
@@ -41,7 +43,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | Hands | Push off anything solid to move. There is no walking stick |
 | Right stick | Turn (snap 30/45/60, smooth or off) |
 | X / Y | Menu / mute your microphone |
-| Side grip | Hold to plant that hand firmly: no sliding |
+| Side grips | The Hush: grab someone, grip their head with the other hand, pull |
 | Trigger | Choose in menus |
 | A | The Hush: rush. Spectators: next player |
 

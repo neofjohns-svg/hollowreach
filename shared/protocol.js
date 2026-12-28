@@ -1,6 +1,6 @@
 // Wire format. Poses, snapshots and voice are binary; everything else is small JSON messages.
 import { clamp } from './math.js';
-export const VERSION = 1;
+export const VERSION = 2;
 export const MSG_POSE = 1, MSG_SNAP = 2, MSG_VOICE = 3;
 export const POSE_HZ = 30, SNAP_HZ = 30;
 export const F_LTOUCH = 1, F_RTOUCH = 2, F_BOOST = 4, F_CARRY = 8, F_GROUND = 16, F_GHOST = 32;

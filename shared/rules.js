@@ -5,13 +5,14 @@ export const RULES = {
   minPlayers: 2, maxPlayers: 10,
   countdown: 8, headStart: 14, roundTime: 480, results: 14, graceDisconnect: 30,
   relayTime: 5, relayReach: 0.42, cellReach: 0.55, deliverReach: 1.9, extractReach: 1.9, extractTime: 2,
-  tagRadius: 0.62, tagCooldown: 0.7, voiceRange: 16, interestRange: 45,
+  // the Hush: grab with one hand, take the head off with the other
+  grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
 };
-/** Role movement profile. Monster: bigger, longer reach, slightly faster, but cannot use wards. */
+/** Role movement profile. The monster is twice the size, with twice the reach. `pace` caps how fast those arms can carry it, so it stays outrunnable. */
 export const ROLES = {
   runner: { size: 1, boost: 1 },
-  monster: { size: 1.3, boost: 1.04 },
+  monster: { size: 2, boost: 1.04, pace: 4.6 },
 };
 export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));
 export const cellsNeeded = (runners) => Math.min(3, 1 + Math.floor(runners / 3));
@@ -41,7 +42,7 @@ export const DEFAULT_LOADOUT = { hat: 'none', body: 'moss', flame: 'ember' };
 export const CHALLENGES = [
   { id: 'rounds', text: 'Finish 3 rounds', key: 'rounds', goal: 3, coins: 80, xp: 120 }, { id: 'relays', text: 'Relight 4 relays', key: 'relays', goal: 4, coins: 100, xp: 150 },
   { id: 'cells', text: 'Deliver 2 ember cells', key: 'cells', goal: 2, coins: 100, xp: 150 }, { id: 'escape', text: 'Escape twice', key: 'escapes', goal: 2, coins: 150, xp: 200 },
-  { id: 'tags', text: 'Snuff 3 runners as the Hush', key: 'tags', goal: 3, coins: 120, xp: 180 }, { id: 'survive', text: 'Survive 8 minutes in total', key: 'survival', goal: 480, coins: 110, xp: 160 },
+  { id: 'tags', text: 'Take 3 heads as the Hush', key: 'tags', goal: 3, coins: 120, xp: 180 }, { id: 'survive', text: 'Survive 8 minutes in total', key: 'survival', goal: 480, coins: 110, xp: 160 },
   { id: 'distance', text: 'Travel 1500 metres', key: 'distance', goal: 1500, coins: 90, xp: 130 },
 ];
 export const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
@@ -54,3 +55,6 @@ const ADJ = ['Quiet', 'Brave', 'Mossy', 'Sooty', 'Lucky', 'Tiny', 'Wobbly', 'Swi
 const NOUN = ['Moth', 'Badger', 'Lantern', 'Pebble', 'Newt', 'Acorn', 'Candle', 'Beetle', 'Otter', 'Thistle', 'Marble', 'Cricket', 'Turnip', 'Comet', 'Puffin', 'Fern'];
 /** Generated names only: no free text means no name moderation problem. */
 export const randomName = (r = Math.random) => ADJ[Math.floor(r() * ADJ.length)] + NOUN[Math.floor(r() * NOUN.length)] + Math.floor(10 + r() * 90);
+
+/** Where a held player's head is, given the hand that has them by the neck. */
+export const heldHead = (hand) => ({ x: hand.x, y: hand.y + 0.2, z: hand.z });

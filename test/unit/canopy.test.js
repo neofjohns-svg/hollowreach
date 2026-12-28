@@ -13,14 +13,15 @@ function leap(a, b) {
   const dx = b.base.x - a.base.x, dz = b.base.z - a.base.z, l = Math.hypot(dx, dz), ux = dx / l, uz = dz / l, yaw = Math.atan2(-ux, -uz), R = DEFAULTS.restHeight;
   const s = new Sim(w, { start: { x: a.tip.x - ux * 0.7, y: a.tip.y + 0.27 + R, z: a.tip.z - uz * 0.7 }, yaw }), h = (y, z) => { s.hand(0, -0.13, y, z); s.hand(1, 0.13, y, z); };
   s.run(0.3, () => h(-0.2, -0.15)); s.run(0.2, (u) => h(-0.2 - 0.5 * reach(u), -0.15 + 0.6 * reach(u))); s.run(0.25, (u) => h(-0.7 + 0.45 * reach(u), 0.45 - 0.75 * reach(u))); s.run(0.8, () => h(-0.5, -0.3));
-  const along = (s.L.head.x - b.tip.x) * ux + (s.L.head.z - b.tip.z) * uz; return along > 0 && s.L.head.y > b.tip.y;
+  const along = (s.L.head.x - b.tip.x) * ux + (s.L.head.z - b.tip.z) * uz; const caught = s.L.hands.some((q) => q.touching && (q.pos.x - b.tip.x) * ux + (q.pos.z - b.tip.z) * uz > -0.33 && Math.abs(q.pos.y - b.tip.y) < 0.6); // holding the far branch, whose rounded end reaches 0.27 m past its tip
+  return caught || (along > 0 && s.L.head.y > b.tip.y);
 }
 test('forest canopy: trees are linked by branches a jump apart', (t) => {
   const par = trunks.map((_, i) => i), f = (i) => (par[i] === i ? i : f(par[i])); for (const [a, b] of hops) par[f(a.i)] = f(b.i);
   const len = limbs.reduce((q, a) => q + Math.hypot(a.tip.x - trunks[a.i].x, a.tip.z - trunks[a.i].z), 0) / limbs.length;
   t.diagnostic(`${trunks.length} big trees, ${limbs.length} long branches averaging ${len.toFixed(1)} m, ${hops.length} branch-to-branch hops`); assert.ok(hops.length >= 40); assert.ok(len > 3.5);
 });
-test('forest canopy: an ordinary jump crosses the gaps', (t) => {
+test('forest canopy: an ordinary jump reaches the next branch', (t) => {
   let ok = 0, n = 0; for (const [a, b] of hops) for (const [p, q] of [[a, b], [b, a]]) { n++; if (leap(p, q)) ok++; }
   t.diagnostic(`one standing jump, no aiming or correction: ${ok} of ${n} hops landed`); assert.ok(ok / n > 0.75, `${ok}/${n}`);
 });

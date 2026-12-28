@@ -1,19 +1,21 @@
-// One lobby: membership, round state machine, objectives, tagging, voice routing. 30 Hz.
+// One lobby: membership, round state machine, objectives, grabs and kills, voice routing. 30 Hz.
 import { randomInt } from 'node:crypto';
-import { RULES as R, ROLES, relaysNeeded, cellsNeeded } from '../shared/rules.js';
+import { RULES as R, relaysNeeded, cellsNeeded, heldHead } from '../shared/rules.js';
 import { MAP_IDS, getMap } from '../shared/maps/index.js';
 import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
+import { Dummies } from './dummies.js';
 
 const pick = (a) => a[randomInt(a.length)];
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const cleanVel = (v) => { const o = { x: +v?.x || 0, y: +v?.y || 0, z: +v?.z || 0 }, l = Math.hypot(o.x, o.y, o.z); if (!Number.isFinite(l)) return { x: 0, y: 0, z: 0 }; const k = l > 6 ? 6 / l : 1; return { x: o.x * k, y: o.y * k, z: o.z * k }; };
 const CLIENT_FLAGS = F_LTOUCH | F_RTOUCH | F_GROUND;
 
 export class Room {
   constructor(srv, code, isPublic) {
     this.srv = srv; this.code = code; this.public = isPublic; this.members = new Map(); // slot -> member
-    this.lastMonster = null; this.votes = new Map(); this.snapT = 0; this.doorState = []; this.setMap('gym'); this.phase = 'lobby'; this.endsAt = 0; this.obj = null; this.waitSince = 0;
+    this.lastMonster = null; this.votes = new Map(); this.snapT = 0; this.doorState = []; this.setMap('gym'); this.phase = 'lobby'; this.endsAt = 0; this.obj = null; this.waitSince = 0; this.dummies = null; this.ripUntil = 0;
   }
   get now() { return this.srv.now(); }
   get all() { return [...this.members.values()]; }
@@ -21,6 +23,9 @@ export class Room {
   runnersAlive() { return this.all.filter((m) => m.role === 'runner' && m.alive); }
   get monster() { return this.all.find((m) => m.role === 'monster'); }
   get inRound() { return this.phase === 'play'; }
+  /** The monster may act: a hunt is on, or someone is trying it out in explore mode. */
+  get hunting() { return this.phase === 'explore' || (this.inRound && this.now >= this.huntAt); }
+  target(slot) { return this.members.get(slot) || this.dummies?.get(slot); }
 
   setMap(id) {
     this.mapId = id; this.map = getMap(id); this.doorTest = this.map.doors.length ? doorTester(this.map) : null;
@@ -30,7 +35,7 @@ export class Room {
   // ---------------------------------------------------------------- membership
   add(conn) {
     let slot = 0; while (this.members.has(slot)) slot++;
-    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, tagAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
+    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, extract: 0, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
     if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; }
     this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
@@ -43,11 +48,11 @@ export class Room {
     this.emit({ e: 'back', slot: m.slot });
   }
   drop(m) { // socket lost: hold the slot for a while
-    m.connected = false; m.conn = null; m.dcAt = this.now; m.ready = false; m.flags = 0; this._dropCell(m); this.sync();
+    m.connected = false; m.conn = null; m.dcAt = this.now; m.ready = false; m.flags = 0; this._dropCell(m); this._letGo(m); this.sync();
     this.emit({ e: 'lost', slot: m.slot }); if (!this.live.length && this.phase !== 'play') this.close();
   }
   remove(m) {
-    if (!this.members.has(m.slot)) return; this._dropCell(m); this.members.delete(m.slot); this.votes.delete(m.slot);
+    if (!this.members.has(m.slot)) return; this._dropCell(m); this._letGo(m); this.members.delete(m.slot); this.votes.delete(m.slot);
     if (m.conn) { m.conn.member = null; m.conn.room = null; }
     for (const o of this.all) o.muted.delete(m.slot);
     if (!this.all.length) return this.close(); this.sync(); if (this.inRound) this._checkEnd();
@@ -55,6 +60,7 @@ export class Room {
   close() { for (const m of this.all) if (m.conn) { m.conn.member = m.conn.room = null; } this.members.clear(); this.srv.rooms.delete(this.code); }
 
   spawn(m, at) {
+    m.holding = m.held = null;
     m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(this.mapId, m.role); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
     this.send(m, { t: 'spawn', map: this.mapId, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
   }
@@ -63,7 +69,7 @@ export class Room {
   emit(o) { const s = JSON.stringify({ t: 'ev', ...o }); for (const m of this.all) if (m.conn) m.conn.raw(s); }
   sync() {
     const base = { t: 'room', code: this.code, public: this.public, phase: this.phase, map: this.mapId, endsAt: this.endsAt, huntAt: this.huntAt || 0, host: this.host, votes: this.tally(),
-      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected })) };
+      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, held: m.held && { by: m.held.by.slot, hand: m.held.hand } })).concat(this.dummies ? this.dummies.list() : []) };
     for (const m of this.all) this.send(m, { ...base, you: m.slot, muted: [...m.muted], gagged: m.gagged });
   }
   get host() { const l = this.live.map((m) => m.slot); return l.length ? Math.min(...l) : -1; }
@@ -74,14 +80,17 @@ export class Room {
     switch (d.t) {
       case 'ready': if (this.phase === 'lobby' || this.phase === 'countdown') { m.ready = !!d.v; this.sync(); } break;
       case 'vote': if (MAP_IDS.includes(d.map)) { this.votes.set(m.slot, d.map); this.sync(); } break;
-      case 'explore': // private rooms: walk a map with no monster
+      case 'explore': { // private rooms: walk a map freely, or try the monster out on practice dummies
         if (this.public || m.slot !== this.host || !['lobby', 'explore'].includes(this.phase)) return this.send(m, { t: 'err', m: 'Only the host of a private room can do that' });
         if (d.map === 'gym') { this.toLobby(); break; }
-        if (!MAP_IDS.includes(d.map)) break;
-        this.phase = 'explore'; this.setMap(d.map); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = 'runner'; q.alive = true; this.spawn(q, s[i % s.length]); }); } this.sync(); break;
-      case 'tag': this.tryTag(m, d); break;
+        if (!MAP_IDS.includes(d.map)) break; const beast = d.role === 'monster';
+        this.phase = 'explore'; this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; this.spawn(q, s[i % s.length]); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
+      case 'grab': this.tryGrab(m, d); break;
+      case 'rip': this.tryRip(m); break;
+      case 'drop': if (m.holding) this._letGo(m, d.vel); break;
+      case 'toss': if (m.role === 'monster') this.emit({ e: 'toss', by: m.slot, vel: cleanVel(d.vel) }); break;
       case 'ability': {
-        const n = this.now; if (!this.inRound || m.role !== 'monster' || n < this.huntAt || n < m.abilityAt + R.ability.cooldown * 1000) return;
+        const n = this.now; if (!this.hunting || m.role !== 'monster' || n < m.abilityAt + R.ability.cooldown * 1000) return;
         m.abilityAt = n; m.boostUntil = m.v.boostUntil = n + R.ability.duration * 1000 + 250; this.emit({ e: 'ability', slot: m.slot, until: n + R.ability.duration * 1000, ready: n + R.ability.cooldown * 1000 }); break;
       }
       case 'mute': if (Number.isInteger(d.slot) && this.members.has(d.slot)) { if (d.v) m.muted.add(d.slot); else m.muted.delete(d.slot); this.sync(); } break;
@@ -96,6 +105,8 @@ export class Room {
   }
   onPose(m, p) {
     if (p.epoch !== m.epoch) return; const now = this.now;
+    if (m.role !== 'ghost' && !m.alive) return;
+    if (m.held) { this._carry(m, p.body); return; } // where they are is up to the hand that has them
     if (m.role !== 'ghost') {
       const why = m.v.check(p.body, now, this.doorTest && ((a, b) => this.doorState.some((s, i) => !s.open && s.closedAt && now - s.closedAt > 1200 && this.doorTest(i, a, b))));
       if (why) {
@@ -104,7 +115,7 @@ export class Room {
         m.epoch = (m.epoch + 1) & 255; m.v.reset(m.v.pos, now); this.send(m, { t: 'correct', pos: m.v.pos, epoch: m.epoch, why }); return;
       }
     } else if (!m.v.w.inBounds(p.body.head.p, 1)) return;
-    if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 3.2) { // still locked in the lair
+    if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 4.5) { // still locked in the lair
       m.epoch = (m.epoch + 1) & 255; m.v.reset(m.lair, now); this.send(m, { t: 'correct', pos: m.lair, epoch: m.epoch, why: 'lair' }); return;
     }
     m.body = p.body; m.flags = p.flags & CLIENT_FLAGS; m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
@@ -131,16 +142,17 @@ export class Room {
     } else if (this.phase === 'countdown') {
       if (live.length < R.minPlayers || live.filter((m) => m.ready).length < live.length * 0.6) { this.phase = 'lobby'; this.waitSince = now; this.sync(); } else if (now >= this.endsAt) this.startRound();
     } else if (this.phase === 'play') this.tickRound(dt, now);
+    else if (this.phase === 'explore') this.tickExplore(dt, now);
     else if (this.phase === 'results' && now >= this.endsAt) this.toLobby();
     if (this.map.doors.length) this.tickDoors(now);
     if ((this.snapT += dt) >= 1 / SNAP_HZ - 0.004) { this.snapT = 0; this.snapshot(now); }
   }
   toLobby() {
-    this.phase = 'lobby'; this.obj = null; this.votes.clear(); this.setMap('gym'); this.waitSince = this.now; for (const m of this.all) if (!m.connected) this.remove(m);
+    this.phase = 'lobby'; this.obj = null; this.dummies = null; this.votes.clear(); this.setMap('gym'); this.waitSince = this.now; for (const m of this.all) if (!m.connected) this.remove(m);
     this.all.forEach((m, i) => { m.role = 'runner'; m.alive = true; m.escaped = false; m.ready = false; this.spawn(m, this.map.spawns[i % this.map.spawns.length]); }); this.sync();
   }
   startRound() {
-    const now = this.now, tally = this.tally(), top = Math.max(0, ...Object.values(tally)); const best = MAP_IDS.filter((k) => (tally[k] || 0) === top); this.setMap(pick(best));
+    const now = this.now, tally = this.tally(), top = Math.max(0, ...Object.values(tally)); const best = MAP_IDS.filter((k) => (tally[k] || 0) === top); this.setMap(pick(best)); this.dummies = null; this.ripUntil = 0;
     const ps = this.live; let pool = ps.filter((m) => m.profile.id !== this.lastMonster); if (ps.length < 3 || !pool.length) pool = ps; // random, but not twice running
     const mon = (this.srv.pickMonster && this.srv.pickMonster(ps)) || pick(pool); this.lastMonster = mon.profile.id; const scale = this.srv.fast || 1;
     this.phase = 'play'; this.startAt = now; this.huntAt = now + R.headStart * 1000 * scale; this.endsAt = now + (R.roundTime + R.headStart) * 1000;
@@ -153,8 +165,8 @@ export class Room {
   sendObj(to) { const o = { t: 'obj', ...this.obj, relays: this.obj.relays.map((r) => ({ i: r.i, p: +r.p.toFixed(2) })) }; if (to) this.send(to, o); else for (const m of this.all) this.send(m, o); this.objDirty = false; this.objSent = this.now; }
 
   tickRound(dt, now) {
-    const O = this.obj, runners = this.runnersAlive(), H = this.map;
-    for (const m of runners) if (m.connected) m.g.survival += dt;
+    this._tickHold(now); const O = this.obj, runners = this.runnersAlive().filter((m) => !m.held), H = this.map;
+    for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt;
     // relays: lay a hand on the pad
     for (const r of O.relays) if (r.p < 1) {
       const P = H.relays[r.i], on = runners.filter((m) => m.body && m.connected && m.body.hands.some((h) => dist(h.p, P) < R.relayReach));
@@ -176,23 +188,53 @@ export class Room {
   _dropCell(m) { if (!this.obj) return; for (const c of this.obj.cells) if (c.s === 'carry' && c.by === m.slot) { c.s = 'drop'; c.by = -1; const p = m.body ? m.body.head.p : m.v.pos; c.pos = { x: p.x, y: p.y - 0.3, z: p.z }; this.objDirty = true; } if (this.objDirty && this.members.size) this.sendObj(); }
   _ghost(m) { this._dropCell(m); m.alive = false; m.role = 'ghost'; this.send(m, { t: 'ghost' }); }
 
-  /** Hit claims are checked against rewound positions, reach, line of sight and cooldown. */
-  tryTag(m, d) {
-    const now = this.now, o = this.members.get(d.slot);
-    if (!this.inRound || m.role !== 'monster' || now < this.huntAt || now - m.tagAt < R.tagCooldown * 1000 || !o || o.role !== 'runner' || !o.alive || !o.connected || !m.hist.length || !o.hist.length) return;
+  // ---------------------------------------------------------------- the Hush's hands
+  /** A grab claim is checked against rewound positions, reach, line of sight and cooldown. */
+  tryGrab(m, d) {
+    const now = this.now, o = this.target(d.slot), hand = d.hand ? 1 : 0;
+    if (!this.hunting || m.role !== 'monster' || m.holding || now - m.grabAt < R.grabCooldown * 1000 || !o || o === m || o.role !== 'runner' || !o.alive || !o.connected || o.held || !m.hist.length || !o.hist.length) return;
     const at = Math.min(now, Math.max(now - 450, Number(d.time) || now)); let th = o.hist[0]; for (const h of o.hist) if (Math.abs(h.t - at) < Math.abs(th.t - at)) th = h;
-    const T = th.body.head.p, chest = { x: T.x, y: T.y - 0.32, z: T.z }; let best = 9;
-    for (const h of m.hist) if (now - h.t < 220) for (const k of h.body.hands) best = Math.min(best, dist(k.p, T), dist(k.p, chest));
+    const T = th.body.head.p, chest = { x: T.x, y: T.y - 0.25, z: T.z }; let best = 9;
+    for (const h of m.hist) if (now - h.t < 220) best = Math.min(best, dist(h.body.hands[hand].p, T), dist(h.body.hands[hand].p, chest));
     const eye = m.body.head.p;
-    if (best > R.tagRadius + 0.2 || !(lineClear(this.mapId, eye, T) || lineClear(this.mapId, eye, chest))) { this.srv.stats.tagRejected++; return; }
-    m.tagAt = now; m.g.tags++; const pos = o.body.head.p; this._ghost(o); this.emit({ e: 'tag', slot: o.slot, by: m.slot, pos }); this.sync(); this._checkEnd(now);
+    if (best > R.grabRadius + 0.2 || !(lineClear(this.mapId, eye, T) || lineClear(this.mapId, eye, chest))) { this.srv.stats.grabRejected++; return; }
+    if (this.members.has(o.slot)) this._dropCell(o); m.grabAt = now; m.holding = o; o.held = { by: m, hand, at: now }; if (o.body) this._carry(o, o.body);
+    this.emit({ e: 'grab', slot: o.slot, by: m.slot, hand }); this.sync();
+  }
+  /** Pin a held player's body to the monster's hand, whatever their own client says. */
+  _carry(o, body) {
+    const by = o.held.by; if (!by.body) return; const h = heldHead(by.body.hands[o.held.hand].p), p = body.head.p, d = { x: h.x - p.x, y: h.y - p.y, z: h.z - p.z }, mv = (q) => ({ p: { x: q.p.x + d.x, y: q.p.y + d.y, z: q.p.z + d.z }, q: q.q });
+    for (const q of body.hands) if (!(dist(q.p, p) < 1.7)) return; o.body = { head: { p: h, q: body.head.q }, hands: body.hands.map(mv) }; o.flags = 0; o.hist.push({ t: this.now, body: o.body }); while (this.now - o.hist[0].t > 700) o.hist.shift();
+  }
+  _tickHold(now) { const m = this.monster, o = m?.holding; if (!o) return; if (o.body) this._carry(o, o.body); if (now - o.held.at > R.holdMax * 1000) this._letGo(m); }
+  /** The other hand has pulled away from the one holding the neck. */
+  tryRip(m) {
+    const now = this.now, o = m.holding; if (!o || !m.body || !this.hunting) return; const [a, b] = m.body.hands, k = o.held.hand;
+    if (now - o.held.at < R.holdMin * 1000 || dist(a.p, b.p) < R.ripSpread * 0.8) { this.srv.stats.ripRejected++; return; }
+    const pos = o.body.head.p; m.holding = null; o.held = null; m.grabAt = now; if (m.g.tags !== undefined) m.g.tags++; this.ripUntil = now + R.ripPause * 1000 * (this.srv.fast ? 0.2 : 1);
+    this.emit({ e: 'rip', slot: o.slot, by: m.slot, hand: 1 - k, body: k, pos, look: this.members.has(o.slot) ? o.profile.loadout : o.look });
+    if (!this.members.has(o.slot)) this.dummies.kill(o, now); else if (this.inRound) this._ghost(o); else { o.alive = false; o.backAt = now + 3000; o.body = null; } // explore mode: back on their feet shortly
+    this.sync(); this._checkEnd(now);
+  }
+  /** Release whoever m is holding, or m themself if held. */
+  _letGo(m, vel) {
+    const by = m.holding ? m : m.held?.by; if (!by) return; const o = by.holding, now = this.now, v = cleanVel(vel); by.holding = null; by.grabAt = now; const hd = heldHead(by.body ? by.body.hands[o.held.hand].p : o.body.head.p); o.held = null;
+    // put them down on the monster's side of any wall
+    const e = by.body ? by.body.head.p : hd, d = { x: hd.x - e.x, y: hd.y - e.y, z: hd.z - e.z }, w = this.members.has(o.slot) ? o.v.w : this.dummies.w, hit = w.sphereCast(e, 0.2, d), k = hit ? hit.t : 1, pos = { x: e.x + d.x * k, y: e.y + d.y * k, z: e.z + d.z * k };
+    if (this.members.has(o.slot)) { o.epoch = (o.epoch + 1) & 255; o.v.reset(pos, now); o.hist.length = 0; this.send(o, { t: 'correct', pos, epoch: o.epoch, why: 'freed', vel: v }); } else this.dummies.free(o, pos, v);
+    this.emit({ e: 'free', slot: o.slot, by: by.slot }); this.sync();
+  }
+  tickExplore(dt, now) {
+    this._tickHold(now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
+    if (this.dummies && this.dummies.tick(dt, now, this.monster?.body?.head.p)) this.sync();
   }
   _checkEnd(now = this.now) {
     if (!this.inRound) return; const left = this.runnersAlive(), esc = this.all.filter((m) => m.escaped).length, mon = this.monster;
-    if (!mon) return this.endRound('monsterleft'); if (!left.length) return this.endRound(esc * 2 >= this.runners0 && esc > 0 ? 'escaped' : 'snuffed'); if (now >= this.endsAt) return this.endRound('time');
+    if (!mon) return this.endRound('monsterleft'); if (!left.length && now < this.ripUntil) return; if (!left.length) return this.endRound(esc * 2 >= this.runners0 && esc > 0 ? 'escaped' : 'snuffed'); if (now >= this.endsAt) return this.endRound('time');
   }
   endRound(why) {
     // Time running out goes to the monster: hiding forever is not a win.
+    for (const m of this.all) this._letGo(m);
     const won = why === 'escaped' || why === 'monsterleft' ? 'runners' : 'monster'; this.phase = 'results'; this.endsAt = this.now + R.results * 1000 * (this.srv.fast || 1);
     const rows = this.all.filter((m) => m.g.survival !== undefined).map((m) => {
       const was = m.profile.id === this.lastMonster && (m.role === 'monster') ? 'monster' : 'runner'; m.g.win = was === 'monster' ? won === 'monster' : m.escaped || why === 'monsterleft'; m.g.distance = m.v ? m.v.travel : 0;
@@ -213,7 +255,7 @@ export class Room {
   }
   snapshot(now) {
     let doors = 0; this.doorState.forEach((s, i) => { if (s.open) doors |= 1 << i; });
-    const list = this.all.filter((m) => m.body && m.connected).map((m) => ({ slot: m.slot, body: m.body, m, flags: m.flags | (now < m.boostUntil ? F_BOOST : 0) | (m.role === 'ghost' ? F_GHOST : 0) | (this.obj && this.obj.cells.some((c) => c.by === m.slot) ? F_CARRY : 0) }));
+    const list = this.all.filter((m) => m.body && m.connected).map((m) => ({ slot: m.slot, body: m.body, m, flags: m.flags | (now < m.boostUntil ? F_BOOST : 0) | (m.role === 'ghost' ? F_GHOST : 0) | (this.obj && this.obj.cells.some((c) => c.by === m.slot) ? F_CARRY : 0) })).concat(this.dummies ? this.dummies.snap() : []);
     for (const m of this.all) {
       if (!m.conn) continue; const ghost = m.role === 'ghost';
       m.conn.bin(encodeSnap(now, doors, list.filter((e) => e.m !== m && (ghost || e.m.role !== 'ghost') && (ghost || !m.body || !this.inRound || dist(e.body.head.p, m.body.head.p) < R.interestRange))), true);

@@ -20,7 +20,7 @@ export default function checkMap(id) {
     const reach = (n, pr, p) => { const i = n.nearest(p, 3); return i >= 0 && pr[i] >= 0; };
     for (const k of ['spawns', 'relays', 'cells', 'exits']) map[k].forEach((p, i) => { if (!reach(nav, prev, p)) bad.push(`runner ${k}[${i}] ${f(p)}`); });
     if (id !== 'gym') {
-      const mn = new Nav(world, { radius: 0.27, reach: 2.1, mask: MASK_MONSTER });
+      const mn = new Nav(world, { radius: 0.4, reach: 2.8, mask: MASK_MONSTER });
       for (const s of map.monsterSpawns) { const m = mn.flood(s); for (const k of ['relays', 'cells', 'exits', 'spawns']) map[k].forEach((p, i) => { if (!reach(mn, m.prev, p)) bad.push(`monster ${f(s)} -> ${k}[${i}] ${f(p)}`); }); }
     }
     assert.deepEqual(bad, []);
@@ -28,7 +28,7 @@ export default function checkMap(id) {
   test(`${id}: spawns and objectives sit in clear space`, () => {
     const bad = [];
     map.spawns.forEach((p, i) => { if (world.distance(p, 1) < 0.2) bad.push(`spawn ${i} ${f(p)} ${world.distance(p, 1).toFixed(2)}`); });
-    map.monsterSpawns.forEach((p, i) => { if (world.distance(p, 1, MASK_MONSTER) < 0.26) bad.push(`mspawn ${i} ${f(p)}`); });
+    map.monsterSpawns.forEach((p, i) => { if (world.distance(p, 1, MASK_MONSTER) < 0.5) bad.push(`mspawn ${i} ${f(p)}`); });
     map.cells.forEach((p, i) => { if (world.distance(p, 1) < 0.1) bad.push(`cell ${i} ${f(p)}`); });
     map.exits.forEach((p, i) => { if (world.distance(p, 1) < 0.3) bad.push(`exit ${i} ${f(p)}`); });
     map.relays.forEach((p, i) => { if (world.distance({ ...p, y: p.y + 0.35 }, 1) < 0.15) bad.push(`relay ${i} ${f(p)}`); });

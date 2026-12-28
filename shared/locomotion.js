@@ -36,14 +36,10 @@ export const DEFAULTS = {
   tuck: 0.85,              // the body tucks up to this fraction of that while the hands are moving you...
   tuckTime: 0.45,          // ...and for this long after the last push
   standSpeed: 0.9,         // then stands back up this fast (m/s)
-  skim: 0.18,              // seconds a hand that has become slower than the body slides before it grips (less on walls)
-  skimHold: 2.2,           // below this glide speed, a stronger push the other way takes over at once
-  skimSpeed: 0.9,          // glides slower than this are gripped at once
   slip: 0.001,             // fraction of tangential motion a planted hand slides
   bodyFriction: 5.5,       // m/s^2 while sliding on the ground without hands...
   coast: 0.45,              // ...once this many seconds have passed since the last push
   terminal: 24,
-  gripAssist: false,       // optional: holding grip keeps an anchor latched
 };
 
 const T = { mv: v3(), a: v3(), b: v3(), c: v3(), d: v3(), n: v3(), n2: v3() };
@@ -54,12 +50,13 @@ export class Locomotor {
     this.p = { ...DEFAULTS, ...opts };
     this.size = 1;            // role size (monster > 1)
     this.boost = 1;           // speed ability / movement multiplier
+    this.pace = 0;            // if set, hands cannot move the body faster than this (m/s): long arms would otherwise be unfair
     this.gravityScale = 1;
     this.mask = MASK_RUNNER;
     this.rig = v3(); this.yaw = 0;
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
-    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, slow: 0, skim: false, firm: false }));
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, carry: false }));
     this.grounded = false; this.inWater = 0; this.sinceHand = 9; this.stand = 1; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
@@ -121,7 +118,7 @@ export class Locomotor {
     const t = hit.t, prim = hit.prim, n = set(h.normal, hit.nx, hit.ny, hit.nz);
     h.prim = prim;
     copy(out, start); madd(out, move, t);
-    const slip = h.skim ? 1 : h.firm ? this.p.slip : prim.slip || this.p.slip;
+    const slip = h.slide ? 1 : this.p.slip;
     const rem = copy(T.b, move); scale(rem, 1 - t);
     madd(rem, n, -dot(rem, n)); scale(rem, slip);
     const h2 = this.world.sphereCast(out, r, rem, this.mask);
@@ -160,7 +157,7 @@ export class Locomotor {
   }
 
   /**
-   * Advance one frame. input = { head, hands:[l,r], grip:[bool,bool], crouch, facing (head yaw) } in metres in
+   * Advance one frame. input = { head, hands:[l,r], crouch } in metres in
    * tracking space, already multiplied by the player's calibration * size.
    */
   update(dt, input) {
@@ -188,22 +185,19 @@ export class Locomotor {
     want.x += this.rig.x; want.y += this.rig.y; want.z += this.rig.z;
 
     // 2. hands: how far must the body move so that blocked hands stay on their anchor?
-    const mv = set(T.mv, 0, 0, 0); let n = 0, launched = false, skimN = null, touchN = null;
+    const mv = set(T.mv, 0, 0, 0); let n = 0, launched = false, touchN = null;
     if (wasFree) { copy(this.glide, this.vel); copy(this.entry, this.vel); this.fresh = true; }
-    const face = this.yaw + (input.facing || 0), fx = -Math.sin(face), fz = -Math.cos(face);
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, want);
-      if (h.ghost) continue;
+      if (h.ghost || h.carry) continue;
       const local = rotY(sub(input.hands[i], h.prevLocal, T.a), this.yaw, v3()); // the arm's own motion this frame
       const lifting = dot(local, h.normal) > p.liftSpeed * s * dt;
       w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
       const m = v3(t.x - h.pos.x, t.y - h.pos.y - 2 * GRAVITY * dt * dt, t.z - h.pos.z);
       const out = v3();
       const hit = this._handCast(h.pos, m, out, h);
-      h.firm = !!(input.grip && input.grip[i]); // side grip squeezed: this hand plants without sliding, but still lets go freely
-      const grip = p.gripAssist && input.grip && input.grip[i];
-      let held = !hit && h.was && grip;
-      if (!hit && h.was && !held && !lifting) {   // still within the contact skin?
+      let held = false;
+      if (!hit && h.was && !lifting) {   // still within the contact skin?
         const nn = set(T.a, -h.normal.x * p.skin * s, -h.normal.y * p.skin * s, -h.normal.z * p.skin * s);
         const k = w.sphereCast(t, p.handRadius * s, nn, this.mask);
         if (k) { held = true; h.skin = true; h.prim = k.prim; set(h.normal, k.nx, k.ny, k.nz); }
@@ -219,22 +213,7 @@ export class Locomotor {
         // the hand comes free and the launch keeps its speed, even though a real arm slows before it stops.
         const leave = dot(this.vel, h.normal), push = dot(h.off, h.normal);
         h.push = h.was ? h.push + push : 0;
-        if (!grip && h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && dot(h.off, this.vel) < 0.75 * dot(this.vel, this.vel) * dt) { launched = true; continue; }
-        // A hand slower than the glide would brake it. Let brief touches skim; one that stays down grips.
-        if (!h.was) h.slow = 0; h.skim = false;
-        const G = this.glide, gn = dot(G, h.normal), gx = G.x - gn * h.normal.x, gy = G.y - gn * h.normal.y, gz = G.z - gn * h.normal.z, gt = Math.hypot(gx, gy, gz);
-        const floor = h.normal.y > 0.6, falling = !floor && gy < -0.5 * gt; // grabbing a wall in a fall always grips
-        const drive = gt > 1e-6 ? (h.off.x * gx + h.off.y * gy + h.off.z * gz) / gt / dt + (wasFree ? gt : 0) : 0; // speed this hand gives along the glide
-        const o = this.hands[1 - i], led = o.was && o.slow === 0; // the other hand is doing the work: this one must not fight it
-        // Travelling the way the player faces, a hand moving forwards is being brought back for the next push: it always slides.
-        // Drifting backwards, a hand pulling the player forwards always wins.
-        const ahead = gt > 1e-6 ? (gx * fx + gz * fz) / gt : 0, bring = gt > 1e-6 ? (local.x * gx + local.y * gy + local.z * gz) / gt / dt : 0;
-        const back = floor && ahead > 0.3 && bring > 0.6 * s, turn = floor && ahead < -0.3 && drive < 0;
-        if (back) h.slow = dt; else if (drive < 0.92 * gt) h.slow = led ? Math.max(dt, Math.min(h.slow, p.skim * 0.3)) : h.slow + dt; else h.slow = 0;
-        if (!h.firm && !falling && gt > p.skimSpeed && h.slow > 0 && h.slow < p.skim * (floor ? 1 : gy > 0.5 * gt ? 0.9 : 0.45) && !turn && !(gt < p.skimHold && -drive > gt * 0.7 && !back)) {
-          const k = wasFree ? 0 : dt; // in flight the step above already moved the body
-          h.skim = true; skimN = h.normal; set(h.off, h.normal.x * push + gx * k, h.normal.y * push + gy * k, h.normal.z * push + gz * k);
-        }
+        if (h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && dot(h.off, this.vel) < 0.75 * dot(this.vel, this.vel) * dt) { launched = true; continue; }
         touchN = h.normal; h.touching = true; n++;
         mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z;
         if (!h.was) {
@@ -243,14 +222,9 @@ export class Locomotor {
         }
       }
     }
-    const [A, C] = this.hands, one = n === 2 && A.firm !== C.firm ? (A.firm ? A : C) : null;
-    if (one) copy(mv, one.off); else if (n === 2) scale(mv, 0.5); // a firm hand outranks a sliding one
-    if (one) { const o = one === A ? C : A; o.skim = true; skimN = null; }
-    const ml = len(mv), mm = p.maxPush * s * dt; if (ml > mm) scale(mv, mm / ml);
-    if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { // measure this push, not the flight before it: only the glide along the surface carries over
-      const G = this.glide, gn = dot(G, touchN), k = skimN ? 1 : 0; this.fresh = false; this.hist.length = 0;
-      this.hist.push({ x: k * (G.x - gn * touchN.x), y: k * (G.y - gn * touchN.y), z: k * (G.z - gn * touchN.z), dt: 0.006 });
-    } }
+    if (n === 2) scale(mv, 0.5);
+    const ml = len(mv), mm = (this.pace ? this.pace * this.boost : p.maxPush * s) * dt; if (ml > mm) scale(mv, mm / ml);
+    if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { this.fresh = false; this.hist.length = 0; this.hist.push({ x: 0, y: 0, z: 0, dt: 0.006 }); } } // measure this push, not the flight before it
     else if (!wasFree) madd(mv, this.vel, dt); // just let go: keep moving this very frame
     this.sinceHand = n ? 0 : this.sinceHand + dt;
 
@@ -296,12 +270,11 @@ export class Locomotor {
     // 6. final hand positions relative to where the body really ended up
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, this.head);
+      if (h.carry) { this._placeHand(i); h.touching = false; copy(h.prevLocal, input.hands[i]); continue; } // holding something: not for walking
       if (h.ghost) { h.ghost = this._placeHand(i); copy(h.prevLocal, input.hands[i]); continue; }
       const d = sub(t, h.pos, v3());
-      if (h.touching && p.gripAssist && input.grip && input.grip[i] && len(d) < 0.02) continue;
       const out = v3();
-      if (!h.touching) h.skim = false;
-      else if (n === 2 && len(d) > (h.firm ? 0.1 : 0.02) * s) h.skim = true; // two hands that disagree slide; they never store up a pull
+      h.slide = h.touching && n === 2 && len(d) > 0.1 * s; // two hands pulling apart: one has to give, or they would store up a pull
       const hit = this._handCast(h.pos, d, out, h);
       copy(h.pos, out);
       if (hit && !(launched && !n)) h.touching = true;

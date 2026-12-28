@@ -63,7 +63,7 @@ export default () => {
     for (let d = 1; d <= L; d += 0.5) { const q = at(d, 0); if (Math.abs(q[0]) > 38.5 || Math.abs(q[2]) > 38.5 || (y < 4.6 && cabins.some((c) => Math.hypot(c[0] - q[0], c[1] - q[2]) < c[2] - 0.6))) return false; }
     b.beam(at(t.R * 0.4, -0.35), at(k, 0.25), 0.32, 'bark', { seg: 7 }); b.beam(at(k - 0.12, 0.25), at(L, 0.45), 0.27, 'bark', { seg: 6, noShadow: true }); t.dirs.push(a); return true;
   };
-  const GAP = 1.1, links = []; // open air left between two facing limbs
+  const GAP = 0.6, links = []; // open air left between two facing limbs
   trees.forEach((t, i) => {
     b.cyl(t.x, -0.3, t.z, t.R, t.h, 'bark', { seg: 9 });
     const near = trees.map((o, j) => ({ o, j, d: Math.hypot(o.x - t.x, o.z - t.z) })).filter((q) => q.j !== i && q.d < 13).sort((p, q) => p.d - q.d).slice(0, 4);
