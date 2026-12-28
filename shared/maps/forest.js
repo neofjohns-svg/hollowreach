@@ -52,14 +52,27 @@ export default () => {
     b.light(x, 2.6, z, FIRE, 1.3, 10, x > 0 ? 1 : 0); b.cyl(x, 2.55, z, 0.12, 0.28, 'lamp', { em: x > 0 ? 2 : 1, tint: FIRE, collide: false, noShadow: true, seg: 6 });
   };
   cabin(-23.5, -19.5, 7, 6, 1); cabin(25, 21, 7, 6.5, -1); cabin(-20, 26, 6.5, 7, -1); cabin(25, -23, 7, 6.5, 1);
-  // --- forest: trunks with climbable branches, crowns above
-  const taken = [[0.6, 0.6, 5], [-23.5, -19.5, 6], [25, 21, 6], [-20, 26, 6], [25, -23, 6], [33, 33, 6], [-34, -34, 4], [-33, 12, 4], [12, -36.5, 4], [36, -18, 4], [39, 10, 4], [-39, 8, 4], ...hubs.map((h) => [...h, 3.2])], spots = [];
-  for (let i = 0; i < 900 && spots.length < 74; i++) { const x = r() * 78 - 39, z = r() * 78 - 39; if (taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2])) continue; taken.push([x, z, 3.7]); spots.push([x, z]); }
+  // --- forest: thick trunks whose long limbs reach for their neighbours, so the canopy is a route of its own
+  const cabins = [[-23.5, -19.5, 5.6], [25, 21, 5.6], [-20, 26, 5.6], [25, -23, 5.6]];
+  const taken = [[0.6, 0.6, 6], ...cabins.map((c) => [c[0], c[1], 6.4]), [33, 33, 6], [-34, -34, 4.5], [-33, 12, 4], [12, -36.5, 4], [36, -18, 4], [39, 10, 4], [-39, 8, 4], ...hubs.map((h) => [...h, 4.6])], spots = [];
+  for (let i = 0; i < 4000 && spots.length < 50; i++) { const x = r() * 76 - 38, z = r() * 76 - 38; if (taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2])) continue; taken.push([x, z, 5.4]); spots.push([x, z]); }
   const crown = (x, y, z, R, h) => { b.prop({ t: 3, x, y, z, r: R, h, mat: 'leaves', collide: false, noShadow: true, seg: 7 }); };
-  spots.forEach(([x, z], i) => {
-    const R = 0.24 + r() * 0.3, h = 9 + r() * 6; b.cyl(x, -0.3, z, R, h, 'bark', { seg: 7 });
-    const n = 3 + Math.floor(r() * 3); for (let k = 0; k < n; k++) { const a = r() * 6.28, y = 1.7 + k * 1.5 + r() * 0.6, L = 1.2 + r() * 1.3; b.beam([x, y, z], [x + Math.cos(a) * L, y + 0.5 + r() * 0.5, z + Math.sin(a) * L], 0.09 + R * 0.12, 'bark', { seg: 5, noShadow: true }); }
-    if (i % 3) { crown(x, h - 3.5, z, 2.4, 3); crown(x, h - 1.8, z, 1.7, 2.8); }
+  const trees = spots.map(([x, z]) => ({ x, z, R: 0.42 + r() * 0.28, h: 11.5 + r() * 3.5, dirs: [] }));
+  const limb = (t, a, y, L) => { // two stout segments: rises from the trunk, then levels out into a runway
+    const at = (d, up) => [t.x + Math.cos(a) * d, y + up, t.z + Math.sin(a) * d], k = L * 0.45;
+    for (let d = 1; d <= L; d += 0.5) { const q = at(d, 0); if (Math.abs(q[0]) > 38.5 || Math.abs(q[2]) > 38.5 || (y < 4.6 && cabins.some((c) => Math.hypot(c[0] - q[0], c[1] - q[2]) < c[2] - 0.6))) return false; }
+    b.beam(at(t.R * 0.4, -0.35), at(k, 0.25), 0.32, 'bark', { seg: 7 }); b.beam(at(k - 0.12, 0.25), at(L, 0.45), 0.27, 'bark', { seg: 6, noShadow: true }); t.dirs.push(a); return true;
+  };
+  const GAP = 1.1, links = []; // open air left between two facing limbs
+  trees.forEach((t, i) => {
+    b.cyl(t.x, -0.3, t.z, t.R, t.h, 'bark', { seg: 9 });
+    const near = trees.map((o, j) => ({ o, j, d: Math.hypot(o.x - t.x, o.z - t.z) })).filter((q) => q.j !== i && q.d < 13).sort((p, q) => p.d - q.d).slice(0, 4);
+    for (const { o, j, d } of near) { const id = Math.min(i, j) + '-' + Math.max(i, j); if (links.includes(id)) continue; const tier = links.length % 3, y = (cabins.some((c) => Math.hypot(c[0] - (t.x + o.x) / 2, c[1] - (t.z + o.z) / 2) < 8) ? [4.8, 5.6, 6.6] : [2.3, 4.3, 6.3])[tier] + r() * 0.4, L = (d - GAP) / 2, a = Math.atan2(o.z - t.z, o.x - t.x); links.push(id); limb(t, a, y, L); limb(o, a + Math.PI, y + (r() - 0.5) * 0.5, L); }
+    // reach for the nearest walkway platform too
+    hubs.forEach(([x, z], k) => { const d = Math.hypot(x - t.x, z - t.z); if (d < 11) limb(t, Math.atan2(z - t.z, x - t.x), hy[k] - 0.1, d - 2.4 - 0.8); });
+    // and fill any bare side, low enough to jump onto from the ground
+    for (let k = 0; k < 2; k++) { const a = i * 2.4 + k * 2.6, clear = t.dirs.every((q) => Math.cos(q - a) < 0.75); if (clear) limb(t, a, 1.7 + k * 1.9, 2.6 + r() * 0.9); }
+    crown(t.x, t.h - 3.2, t.z, 3.1, 3.2); if (i % 2) crown(t.x, t.h - 1.5, t.z, 2.1, 2.8);
   });
   hubs.forEach(([x, z]) => crown(x, 11.5, z, 3.4, 4)); crown(0.6, 13, 0.6, 5, 4);
   for (let i = 0; i < 34; i++) { const x = r() * 76 - 38, z = r() * 76 - 38, s = 0.5 + r() * 1.1; if (taken.some((q) => q[2] > 3.8 && Math.hypot(q[0] - x, q[1] - z) < q[2])) continue; b.box(x, -0.3, z, s * 1.6, s * 1.4, s * 1.4, 'rock', { rx: r() - 0.5, ry: r() * 3, rz: r() - 0.5 }); }

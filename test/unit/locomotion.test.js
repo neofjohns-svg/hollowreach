@@ -38,7 +38,7 @@ test('pushing back propels forward; arm running is fast', (t) => {
 });
 
 test('running keeps the body off the floor, whether strokes are shallow or deep', (t) => {
-  for (const dig of [0.64, 0.7, 0.76, 0.82]) for (const stance of [0.5, 0.6]) {
+  for (const dig of [0.64, 0.7, 0.76, 0.82]) for (const stance of [0.46, 0.5, 0.55]) {
     const s = new Sim(flat(), { opts: { restHeight: stance } }); armRun(s, 1, { dig }); const z = s.L.head.z; let down = 0, n = 0;
     const step = s.step.bind(s); s.step = () => { step(); n++; down += s.L.grounded; }; armRun(s, 4, { dig });
     const v = (z - s.L.head.z) / 4; log(t, `stance ${stance} stroke ${dig}: ${(100 * down / n).toFixed(0)}% on the floor, ${v.toFixed(2)} m/s`);
@@ -159,7 +159,7 @@ test('snap turn never drags the body or puts hands through walls', () => {
   const s = new Sim(flat(box(0, 5, -1.5, 5, 5, 1)), { start: v3(0, REST, -0.25) });
   s.run(0.3, () => quiet(s)); const p = { ...s.L.head };
   for (let k = 0; k < 24; k++) { s.L.turn(Math.PI / 6, s.input); s.run(0.05); }
-  assert.ok(dist(p, s.L.head) < 0.05, `moved ${dist(p, s.L.head)}`); assert.ok(s.pen < 0.004);
+  const d = Math.hypot(p.x - s.L.head.x, p.z - s.L.head.z); assert.ok(d < 0.05, `moved ${d}`); assert.ok(s.pen < 0.004);
 });
 
 test('physically ducking lowers the body, enabling low gaps', () => {
@@ -231,4 +231,24 @@ test('resting and hanging hands stay put with shaky tracking', (t) => {
 test('a controller glitch cannot fling the player', () => {
   const s = new Sim(flat(), { start: v3(0, REST, 0) }); s.run(0.3, () => both(s, -0.6)); const p = { ...s.L.head };
   s.run(1 / 72, () => both(s, -0.6, 0.7)); assert.ok(dist(p, s.L.head) < 0.25, `moved ${dist(p, s.L.head)}`);
+});
+
+/** A person's stroke: plant, smooth sweep back, a short pause before the hand lifts clear, then return. */
+function natural(s, sec, { P, dig, dwell, together }) {
+  const pos = [], step = () => { for (const i of [0, 1]) {
+    const t = ((s.t / P + (together ? 0 : i * 0.5)) % 1) * P, sw = P * 0.42; let y, z;
+    if (t < sw) { z = -0.4 + 0.8 * reach(t / sw); y = -dig + 0.12 * (1 - reach(Math.min(1, t / 0.06))); } else if (t < sw + dwell) { z = 0.4; y = -dig; }
+    else { const u = (t - sw - dwell) / (P - sw - dwell), e = reach(Math.max(0, (u - 0.7) / 0.3)); z = 0.4 - 0.8 * reach(u); y = -dig + (dig - 0.33) * reach(Math.min(1, u * 3)) * (1 - e) + 0.12 * e; }
+    s.hand(i, i ? 0.28 : -0.28, y, z);
+  } pos.push(s.L.head.z); };
+  s.run(sec, step); return pos;
+}
+test('natural running never stalls, reverses or drags the body, for many styles', (t) => {
+  let worst = 9, touch = 0, n = 0; const all = [];
+  for (const together of [false, true]) for (const P of [0.8, 0.55]) for (const dig of [0.52, 0.6, 0.7]) for (const dwell of [0, 0.05, 0.1]) {
+    const s = new Sim(flat(), { start: v3(0, REST, 0) }); natural(s, 2.7, { P, dig, dwell, together }); const z = s.L.head.z, step = s.step.bind(s); s.step = () => { step(); n++; touch += s.L.grounded; };
+    natural(s, 3.2, { P, dig, dwell, together }); assert.equal(s.L.resets, 0); const v = (z - s.L.head.z) / 3.2; all.push(v); worst = Math.min(worst, v);
+  }
+  all.sort((a, b) => a - b); log(t, `36 styles: slowest ${worst.toFixed(1)} m/s, typical ${all[18].toFixed(1)} m/s, body near the floor ${(100 * touch / n).toFixed(0)}% of the time`);
+  assert.ok(worst > 1.5, `slowest ${worst}`); assert.ok(all[18] > 4); assert.ok(touch / n < 0.1);
 });

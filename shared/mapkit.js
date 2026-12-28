@@ -97,7 +97,7 @@ export class MapBuilder {
   }
   /** Sliding security door filling an opening; slides up when open. */
   door(x, y, z, w, h, axis = 'x', mode = 'auto') { this.doors.push({ id: this.doors.length, x, y, z, w, h, axis, mode }); return this; }
-  spawn(x, y, z, yaw = 0) { this.spawns.push({ x, y: y + 0.65, z, yaw }); return this; }
+  spawn(x, y, z, yaw = 0) { this.spawns.push({ x, y: y + 0.55, z, yaw }); return this; }
   mspawn(x, y, z, yaw = 0) { this.monsterSpawns.push({ x, y: y + 1.1, z, yaw }); return this; }
   relay(x, y, z) {
     this.cyl(x, y, z, 0.3, 0.12, 'metal'); this.cyl(x, y + 0.12, z, 0.13, 0.7, 'metal');
