@@ -186,3 +186,49 @@ test('physics cost per frame is small', (t) => {
   armRun(s, 10); log(t, `locomotion update ${(n / 720).toFixed(4)} ms/frame on this machine (${(performance.now() - t0).toFixed(0)} ms total)`);
   assert.ok(n / 720 < 0.5);
 });
+
+// ---- hands must not feel sticky. Real arms speed up and slow down smoothly; these strokes do too.
+const reach = (u) => u * u * u * (10 - 15 * u + 6 * u * u);
+const both = (s, y, z = -0.2) => { s.hand(0, -0.25, y, z); s.hand(1, 0.25, y, z); };
+
+test('slamming the floor launches the player even though the arm slows before it stops', (t) => {
+  for (const hz of [60, 72, 90, 120]) for (const [sec, min] of [[0.16, 0.9], [0.22, 0.8]]) {
+    const s = new Sim(flat(), { hz, start: v3(0, REST, 0) }); s.run(0.3, () => both(s, -0.1)); s.peak = 0;
+    s.run(sec, (u) => both(s, -0.1 - 0.7 * reach(u))); s.run(0.3, (u) => both(s, -0.8 + 0.5 * reach(u))); s.run(1, () => both(s, -0.3));
+    log(t, `${hz} Hz, ${sec} s slam: +${(s.peak - REST).toFixed(2)} m`); assert.ok(s.peak - REST > min && s.peak - REST < 3, `${hz} Hz +${s.peak - REST}`);
+  }
+});
+
+test('kicking off a wall launches away from it', () => {
+  const s = new Sim(flat(box(0, 10, -1.5, 5, 10, 1)), { start: v3(0, 4, -0.05) }); s.L.gravityScale = 0; s.run(0.1, () => both(s, -0.1, -0.05));
+  s.run(0.2, (u) => both(s, -0.1, -0.05 - 0.65 * reach(u))); s.run(0.25, (u) => both(s, -0.1, -0.7 + 0.6 * reach(u))); assert.ok(s.L.vel.z > 3, `v ${s.L.vel.z}`);
+});
+
+test('a brief touch does not brake a fast glide or add speed; a hand kept down does brake', (t) => {
+  const tap = (v, sec) => {
+    const s = new Sim(flat(), { start: v3(0, 0.75, 0) }), L = (y, z) => { s.hand(1, 0.25, -0.3, -0.2); s.hand(0, -0.25, y, z); };
+    s.run(0.02, () => L(-0.35, -0.2)); s.L.vel = v3(0, 0.3, -v); s.L.sinceHand = 0; s.run(0.05, () => L(-0.45, -0.3)); s.run(0.04, (u) => L(-0.45 - 0.3 * u, -0.3));
+    s.run(sec, (u) => L(-0.75, -0.3 + 1.5 * sec * u)); s.run(0.06, (u) => L(-0.75 + 0.35 * u, -0.3 + 1.5 * sec)); return -s.L.vel.z;
+  };
+  for (const v of [3, 5]) { const a = tap(v, 0.05), b = tap(v, 0.4); log(t, `${v} m/s: tap leaves ${a.toFixed(2)}, held hand leaves ${b.toFixed(2)}`); assert.ok(a > v * 0.95 && a < v * 1.1, `tap ${a}`); assert.ok(b < 2, `held ${b}`); }
+});
+
+test('letting go never freezes the body for a frame', () => {
+  const s = new Sim(flat(), { start: v3(0, REST, 0) }); let pz = 0, moving = false, stalls = 0;
+  const step = s.step.bind(s); s.step = () => { step(); const v = (pz - s.L.head.z) / s.dt; pz = s.L.head.z; if (v > 2) moving = true; else if (moving && v < 0.2) stalls++; };
+  armRun(s, 5); assert.equal(stalls, 0);
+});
+
+test('resting and hanging hands stay put with shaky tracking', (t) => {
+  const r = rng(11), j = () => (r() - 0.5) * 0.004;
+  const a = new Sim(flat(), { start: v3(0, REST, 0) }); a.run(0.5, () => both(a, -0.68)); const p = { ...a.L.head };
+  a.run(4, () => { a.hand(0, -0.25 + j(), -0.68 + j(), -0.2 + j()); a.hand(1, 0.25 + j(), -0.68 + j(), -0.2 + j()); });
+  const w = new Sim(flat(box(0, 10, -1.5, 5, 10, 1)), { start: v3(0, 5, -0.25) }); w.run(0.5, () => { quiet(w); w.hand(0, -0.2, 0.1, -0.35); }); const y = w.L.head.y;
+  w.run(4, () => { quiet(w); w.hand(0, -0.2 + j(), 0.1 + j(), -0.35 + j()); });
+  log(t, `rest drift ${(dist(p, a.L.head) * 100).toFixed(1)} cm, hang drop ${((y - w.L.head.y) * 100).toFixed(1)} cm in 4 s`); assert.ok(dist(p, a.L.head) < 0.08); assert.ok(Math.abs(y - w.L.head.y) < 0.1);
+});
+
+test('a controller glitch cannot fling the player', () => {
+  const s = new Sim(flat(), { start: v3(0, REST, 0) }); s.run(0.3, () => both(s, -0.6)); const p = { ...s.L.head };
+  s.run(1 / 72, () => both(s, -0.6, 0.7)); assert.ok(dist(p, s.L.head) < 0.25, `moved ${dist(p, s.L.head)}`);
+});

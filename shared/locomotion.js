@@ -20,7 +20,12 @@ export const DEFAULTS = {
   velocityLimit: 0.35,     // slower releases than this just stop
   historyTime: 0.085,      // seconds of motion averaged for release velocity
   maxArm: 1.4,             // hand cannot be further than this from the head
-  skin: 0.03,              // a planted hand stays planted until lifted this far off the surface
+  skin: 0.03,              // a resting or climbing hand stays planted within this distance of the surface...
+  liftSpeed: 0.2,          // ...but one moving away faster than this (m/s) lets go at once
+  launchSpeed: 1.2,        // body leaving a surface faster than this is never held back by a slowing hand,
+  launchPush: 0.07,        // once the hand has pushed it this far off a floor...
+  launchPushWall: 0.2,     // ...or off a wall, where most contacts are catches and climbing holds
+  maxPush: 14,             // hands never move the body faster than this (m/s): absorbs tracking glitches
   unstickDist: 0.9,        // give up an anchor when the controller is this far away
   handRadius: 0.055,
   headRadius: 0.19,
@@ -28,6 +33,8 @@ export const DEFAULTS = {
   chestDrop: 0.26,
   restHeight: 0.6,         // eye height above ground when nothing is pushing. Must stay below a relaxed
                            // arm's reach (~0.65 m), or the body carries the weight and drags
+  skim: 0.1,               // seconds a hand slower than a fast glide skims a floor before it grips (half on walls)
+  skimSpeed: 1.5,          // glides slower than this are gripped at once
   slip: 0.001,             // fraction of tangential motion a planted hand slides
   bodyFriction: 5.5,       // m/s^2 while sliding on the ground without hands...
   coast: 0.3,              // ...once this many seconds have passed since the last push
@@ -48,8 +55,8 @@ export class Locomotor {
     this.rig = v3(); this.yaw = 0;
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
-    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0 }));
-    this.grounded = false; this.inWater = 0; this.sinceHand = 9;
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, age: 0, skim: false }));
+    this.grounded = false; this.inWater = 0; this.sinceHand = 9; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
     this.resets = 0;
@@ -110,7 +117,7 @@ export class Locomotor {
     const t = hit.t, prim = hit.prim, n = set(h.normal, hit.nx, hit.ny, hit.nz);
     h.prim = prim;
     copy(out, start); madd(out, move, t);
-    const slip = prim.slip || this.p.slip;
+    const slip = h.skim ? 1 : prim.slip || this.p.slip;
     const rem = copy(T.b, move); scale(rem, 1 - t);
     madd(rem, n, -dot(rem, n)); scale(rem, slip);
     const h2 = this.world.sphereCast(out, r, rem, this.mask);
@@ -177,29 +184,45 @@ export class Locomotor {
     want.x += this.rig.x; want.y += this.rig.y; want.z += this.rig.z;
 
     // 2. hands: how far must the body move so that blocked hands stay on their anchor?
-    const mv = set(T.mv, 0, 0, 0); let n = 0;
+    const mv = set(T.mv, 0, 0, 0); let n = 0, launched = false, skimN = null, touchN = null;
+    if (wasFree) { copy(this.glide, this.vel); copy(this.entry, this.vel); this.fresh = true; }
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, want);
       if (h.ghost) continue;
+      const local = rotY(sub(input.hands[i], h.prevLocal, T.a), this.yaw, v3()); // the arm's own motion this frame
+      const lifting = dot(local, h.normal) > p.liftSpeed * s * dt;
       w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
       const m = v3(t.x - h.pos.x, t.y - h.pos.y - 2 * GRAVITY * dt * dt, t.z - h.pos.z);
       const out = v3();
       const hit = this._handCast(h.pos, m, out, h);
       const grip = p.gripAssist && input.grip && input.grip[i];
       let held = !hit && h.was && grip;
-      if (!hit && h.was && !held) {   // still within the contact skin?
+      if (!hit && h.was && !held && !lifting) {   // still within the contact skin?
         const nn = set(T.a, -h.normal.x * p.skin * s, -h.normal.y * p.skin * s, -h.normal.z * p.skin * s);
         const k = w.sphereCast(t, p.handRadius * s, nn, this.mask);
         if (k) { held = true; h.skin = true; h.prim = k.prim; set(h.normal, k.nx, k.ny, k.nz); }
       } else h.skin = false;
-      if (!hit && !h.was && len(m) < 1.2 * dt) { // a slow hand laid on a surface takes hold; a fast brush does not
+      if (!hit && !h.was && !lifting && len(m) < 0.8 * dt) { // a slow hand laid on a surface takes hold; a fast brush does not
         const k = this._near(t, p.handRadius * s, 0.01 * s);
         if (k) { held = h.skin = true; copy(out, t); h.prim = k; set(h.normal, primNormal.x, primNormal.y, primNormal.z); }
       }
       if (hit || held) {
         if (h.was) sub(h.pos, t, h.off); else sub(out, t, h.off);
         if (h.skin) madd(h.off, h.normal, -dot(h.off, h.normal)); // drag along the surface, never towards it
-        h.touching = true; n++;
+        // Surfaces only push. Once the body is leaving faster than this hand still pushes, the push is over:
+        // the hand comes free and the launch keeps its speed, even though a real arm slows before it stops.
+        const leave = dot(this.vel, h.normal), push = dot(h.off, h.normal);
+        h.push = h.was ? h.push + push : 0;
+        if (!grip && h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && push < 0.75 * leave * dt) { launched = true; continue; }
+        // A hand slower than the glide would brake it. Let brief touches skim; one that stays down grips.
+        h.age = h.was ? h.age + dt : 0; h.skim = false;
+        const G = this.glide, gn = dot(G, h.normal), gx = G.x - gn * h.normal.x, gy = G.y - gn * h.normal.y, gz = G.z - gn * h.normal.z, gt = Math.hypot(gx, gy, gz);
+        const floor = h.normal.y > 0.6, falling = !floor && Math.abs(gy) > 0.5 * gt; // grabbing a wall in a fall always grips
+        if (!grip && !falling && gt > p.skimSpeed && h.age < p.skim * (floor ? 1 : 0.5) && (h.off.x * gx + h.off.y * gy + h.off.z * gz) / gt + (wasFree ? gt * dt : 0) < 0.9 * gt * dt) {
+          const k = wasFree ? 0 : dt; // in flight the step above already moved the body
+          h.skim = true; skimN = h.normal; set(h.off, h.normal.x * push + gx * k, h.normal.y * push + gy * k, h.normal.z * push + gz * k);
+        }
+        touchN = h.normal; h.touching = true; n++;
         mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z;
         if (!h.was) {
           h.speed = len(m) / dt;
@@ -208,7 +231,12 @@ export class Locomotor {
       }
     }
     if (n === 2) scale(mv, 0.5);
-    if (n) set(this.vel, 0, 0, 0);
+    const ml = len(mv), mm = p.maxPush * s * dt; if (ml > mm) scale(mv, mm / ml);
+    if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { // measure this push, not the flight before it: only the glide along the surface carries over
+      const G = this.glide, gn = dot(G, touchN), k = skimN ? 1 : 0; this.fresh = false; this.hist.length = 0;
+      this.hist.push({ x: k * (G.x - gn * touchN.x), y: k * (G.y - gn * touchN.y), z: k * (G.z - gn * touchN.z), dt: 0.006 });
+    } }
+    else if (!wasFree) madd(mv, this.vel, dt); // just let go: keep moving this very frame
     this.sinceHand = n ? 0 : this.sinceHand + dt;
 
     // 3. move the body (velocity + hands + the player physically moving their head)
@@ -255,9 +283,10 @@ export class Locomotor {
       const d = sub(t, h.pos, v3());
       if (h.touching && p.gripAssist && input.grip && input.grip[i] && len(d) < 0.02) continue;
       const out = v3();
+      if (!h.touching) h.skim = false;
       const hit = this._handCast(h.pos, d, out, h);
       copy(h.pos, out);
-      if (hit) h.touching = true;
+      if (hit && !(launched && !n)) h.touching = true;
       if (h.touching && len(sub(t, h.pos, d)) > p.unstickDist * s) {
         // Anchor left far behind: free the hand if there is a clear line from the head.
         if (!w.sphereCast(this.head, p.handRadius * s, sub(t, this.head, d), this.mask)) { copy(h.pos, t); h.touching = false; }
@@ -267,11 +296,15 @@ export class Locomotor {
     }
 
     // 7. store the velocity the body will carry if both hands let go next frame
-    if (this.hands[0].touching || this.hands[1].touching) {
+    if (n) {
       const a = set(T.a, 0, 0, 0); for (const e of this.hist) madd(a, e, e.dt / sum);
-      const sp = len(a), max = p.maxJumpSpeed * this.boost;
-      if (sp > p.velocityLimit) scale(copy(this.vel, a), Math.min(p.jumpMultiplier * this.boost, max / sp));
-      else set(this.vel, 0, 0, 0);
+      copy(this.glide, a);
+      const sp = len(a), max = p.maxJumpSpeed * this.boost, en = dot(this.entry, touchN);
+      const came = Math.hypot(this.entry.x - en * touchN.x, this.entry.y - en * touchN.y, this.entry.z - en * touchN.z);
+      if (sp > p.velocityLimit) { // boost only what this push added to the speed the player arrived with
+        const out = Math.min(max, sp + Math.min((p.jumpMultiplier * this.boost - 1) * sp, Math.max(0, sp - came)));
+        scale(copy(this.vel, a), out / sp);
+      } else set(this.vel, 0, 0, 0);
     }
 
     // 8. failsafe: never leave the map
