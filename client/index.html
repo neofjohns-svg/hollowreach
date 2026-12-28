@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hollowreach</title>
+<meta name="description" content="A multiplayer VR horror game where your arms are your legs. Plays in the Meta Quest browser."><link rel="icon" href="/icon.svg"><link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#120e14">
+<style>
+:root{--ink:#f3e9d6;--dim:#b3a898;--hot:#ffb45c;--bg:#120e14;--line:#3a2f3c}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;min-height:100vh;background:radial-gradient(90vmax 60vmax at 72% 18%,#3a2417 0,#1b1319 42%,var(--bg) 75%);color:var(--ink);font:18px/1.55 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:7vh 24px 60px}h1{font-size:clamp(52px,11vw,124px);line-height:.92;letter-spacing:-.035em;margin:0 0 18px;font-weight:800}.lead{font-size:clamp(20px,2.6vw,27px);max-width:30em;margin:0 0 34px;text-wrap:balance}
+button{font:inherit;cursor:pointer;border-radius:16px;border:2px solid var(--line);background:#241d27;color:var(--ink);padding:16px 26px}button:hover:not(:disabled){border-color:var(--hot)}button:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:3px}button:disabled{cursor:default;opacity:.6}#enter{background:var(--hot);border-color:var(--hot);color:#2a1804;font-weight:800;font-size:28px;padding:22px 44px}
+.row{display:flex;gap:14px;flex-wrap:wrap;align-items:center}#status{margin:20px 0 0;color:var(--dim);max-width:40em}#status.bad{color:#ff9a86}section{margin-top:64px;border-top:1px solid var(--line);padding-top:26px}h2{font-size:24px;margin:0 0 14px}dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 26px;margin:0}dt{color:var(--hot);font-weight:700}dd{margin:0}.warn{color:var(--dim)}canvas{position:fixed;inset:0;opacity:0;pointer-events:none}@media(max-width:560px){dl{grid-template-columns:1fr}dd{margin-bottom:10px}}
+</style>
+</head>
+<body><main>
+<h1>Hollowreach</h1><p class="lead">Your arms are your legs. Relight the relays, find the way out, and stay ahead of the thing that hunts by lantern light.</p>
+<div class="row"><button id="enter" disabled>Loading…</button><button id="mic">Turn on voice chat</button></div><p id="status" role="status">Preparing the maps.</p>
+<section><h2>Before you start</h2><p class="warn">For 2 to 10 players on Meta Quest 2 or Quest 3. Clear some space: you will be swinging your arms. Lights flicker slowly by default; you can turn that off completely under Settings, Horror &amp; lights, and lower the horror intensity there too.</p></section>
+<section><h2>Controls</h2><dl><dt>Hands</dt><dd>Push off floors, walls and ledges to move. There is no walking stick.</dd><dt>Right stick</dt><dd>Turn</dd><dt>X</dt><dd>Menu</dd><dt>Y</dt><dd>Mute or unmute your microphone</dd><dt>Trigger</dt><dd>Choose in menus</dd><dt>A</dt><dd>As the Hush: rush. As a spectator: next player.</dd></dl></section>
+</main><script type="module" src="/game.js"></script></body></html>

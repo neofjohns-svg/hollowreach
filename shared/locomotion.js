@@ -1,0 +1,312 @@
+// Arm locomotion.
+//
+// Same family of technique Gorilla Tag made popular (its locomotion was published by
+// Another Axiom under MIT); this is an independent implementation with swept convex
+// collision, a time-based velocity window, a supported body column, water and climbing assist.
+//
+// The idea: each hand is a small solid sphere that chases the real controller but can never
+// enter geometry. When a hand is blocked it becomes an anchor, and whatever distance the
+// controller travels past that anchor is applied to the *body* instead, in reverse. On
+// release the body keeps the velocity it had been moving with over the last few frames.
+//
+// Everything runs once per rendered frame on that frame's tracking pose: zero added latency.
+import { v3, set, copy, sub, madd, scale, dot, len, clamp, rotY, finite3 } from './math.js';
+import { MASK_RUNNER, primDist, N as primNormal } from './collision.js';
+
+export const GRAVITY = 9.81;
+export const DEFAULTS = {
+  jumpMultiplier: 1.15,    // release boost over measured body speed
+  maxJumpSpeed: 6.8,       // cap on release speed (m/s)
+  velocityLimit: 0.35,     // slower releases than this just stop
+  historyTime: 0.085,      // seconds of motion averaged for release velocity
+  maxArm: 1.4,             // hand cannot be further than this from the head
+  skin: 0.03,              // a planted hand stays planted until lifted this far off the surface
+  unstickDist: 0.9,        // give up an anchor when the controller is this far away
+  handRadius: 0.055,
+  headRadius: 0.19,
+  chestRadius: 0.15,
+  chestDrop: 0.26,
+  restHeight: 0.8,         // eye height above ground when nothing is pushing
+  slip: 0.001,             // fraction of tangential motion a planted hand slides
+  bodyFriction: 5.5,       // m/s^2 while sliding on the ground without hands
+  terminal: 24,
+  gripAssist: false,       // optional: holding grip keeps an anchor latched
+};
+
+const T = { mv: v3(), a: v3(), b: v3(), c: v3(), d: v3(), n: v3(), n2: v3() };
+
+export class Locomotor {
+  constructor(world, opts = {}) {
+    this.world = world;
+    this.p = { ...DEFAULTS, ...opts };
+    this.size = 1;            // role size (monster > 1)
+    this.boost = 1;           // speed ability / movement multiplier
+    this.gravityScale = 1;
+    this.mask = MASK_RUNNER;
+    this.rig = v3(); this.yaw = 0;
+    this.vel = v3();
+    this.head = v3();         // authoritative head position in the world
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0 }));
+    this.grounded = false; this.inWater = 0;
+    this.events = [];
+    this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
+    this.resets = 0;
+  }
+
+  /** Put the player's head at `pos` facing `yaw`. */
+  teleport(pos, yaw, input) {
+    this.yaw = yaw;
+    copy(this.head, pos); copy(this.safe, pos);
+    this.world.depenetrate(this.head, this.p.headRadius * this.size, this.mask);
+    if (input) this._rigFromHead(input);
+    set(this.vel, 0, 0, 0);
+    this.hist.length = 0;
+    for (let i = 0; i < 2; i++) {
+      const h = this.hands[i];
+      h.touching = h.was = h.ghost = false;
+      if (input) { this._target(i, input, this.head); this._placeHand(i); copy(h.prevLocal, input.hands[i]); } else copy(h.pos, this.head);
+    }
+    this.ready = !!input;
+  }
+
+  _rigFromHead(input) { rotY(input.head, this.yaw, this.rig); set(this.rig, this.head.x - this.rig.x, this.head.y - this.rig.y, this.head.z - this.rig.z); }
+
+  /** World-space controller target for a hand, clamped to arm's reach of `head`. */
+  _target(i, input, head) {
+    const h = this.hands[i], t = h.target;
+    rotY(input.hands[i], this.yaw, t);
+    t.x += this.rig.x; t.y += this.rig.y; t.z += this.rig.z;
+    const d = sub(t, head, T.a), l = len(d), m = this.p.maxArm * this.size;
+    if (l > m) { scale(d, m / l); set(t, head.x + d.x, head.y + d.y, head.z + d.z); }
+    return t;
+  }
+
+  /** Move a hand to its target along a line from the head, stopping at geometry. */
+  _placeHand(i) {
+    const h = this.hands[i], d = sub(h.target, this.head, T.a);
+    const hit = this.world.sphereCast(this.head, this.p.handRadius * this.size, d, this.mask);
+    copy(h.pos, this.head); madd(h.pos, d, hit ? hit.t : 1);
+    return !!hit;
+  }
+
+  /**
+   * Turn about the head; keeps flight velocity, turns the release window. A hand the turn swung
+   * into a wall becomes a "ghost": it rests on the wall but cannot push until it has a clear path.
+   */
+  turn(angle, input) {
+    this.yaw += angle;
+    this._rigFromHead(input);
+    for (let i = 0; i < 2; i++) { this._target(i, input, this.head); const h = this.hands[i]; h.ghost = this._placeHand(i); h.touching = h.was = false; }
+    for (const e of this.hist) rotY(e, angle, e);
+  }
+
+  /** Sweep a hand sphere; on contact slide by the surface's slip. Writes end into out. */
+  _handCast(start, move, out, h) {
+    const r = this.p.handRadius * this.size;
+    const hit = this.world.sphereCast(start, r, move, this.mask);
+    if (!hit) { out.x = start.x + move.x; out.y = start.y + move.y; out.z = start.z + move.z; return false; }
+    const t = hit.t, prim = hit.prim, n = set(h.normal, hit.nx, hit.ny, hit.nz);
+    h.prim = prim;
+    copy(out, start); madd(out, move, t);
+    const slip = prim.slip || this.p.slip;
+    const rem = copy(T.b, move); scale(rem, 1 - t);
+    madd(rem, n, -dot(rem, n)); scale(rem, slip);
+    const h2 = this.world.sphereCast(out, r, rem, this.mask);
+    madd(out, rem, h2 ? h2.t : 1);
+    return true;
+  }
+
+  /** Collide-and-slide the head+chest by `move` from this.head. Clips velocity on contact. */
+  _moveBody(move, clipVel) {
+    const s = this.size, w = this.world, hr = this.p.headRadius * s, cr = this.p.chestRadius * s;
+    const rem = copy(T.c, move); let hasPrev = false;
+    for (let k = 0; k < 4; k++) {
+      if (dot(rem, rem) < 1e-12) break;
+      let t = 1, nx = 0, ny = 0, nz = 0, hit = w.sphereCast(this.head, hr, rem, this.mask);
+      if (hit) { t = hit.t; nx = hit.nx; ny = hit.ny; nz = hit.nz; }
+      // chest: only as low as the space under the head currently allows
+      const down = set(T.a, 0, -this.p.chestDrop * s, 0);
+      const c = w.sphereCast(this.head, cr, down, this.mask);
+      const chest = copy(T.b, this.head); madd(chest, down, c ? c.t : 1);
+      hit = w.sphereCast(chest, cr, rem, this.mask);
+      if (hit && hit.t < t && hit.ny < 0.7) { t = hit.t; nx = hit.nx; ny = hit.ny; nz = hit.nz; }
+      madd(this.head, rem, t);
+      if (t >= 1) break;
+      scale(rem, 1 - t);
+      const n = set(T.n, nx, ny, nz);
+      madd(rem, n, -Math.min(0, dot(rem, n)));
+      if (hasPrev && dot(rem, T.n2) < 0) { // wedged between two planes: move along the crease
+        const cx = n.y * T.n2.z - n.z * T.n2.y, cy = n.z * T.n2.x - n.x * T.n2.z, cz = n.x * T.n2.y - n.y * T.n2.x;
+        const l2 = cx * cx + cy * cy + cz * cz;
+        if (l2 < 1e-8) break;
+        const q = (rem.x * cx + rem.y * cy + rem.z * cz) / l2; set(rem, cx * q, cy * q, cz * q);
+      }
+      copy(T.n2, n); hasPrev = true;
+      if (clipVel) madd(this.vel, n, -Math.min(0, dot(this.vel, n)));
+    }
+  }
+
+  /**
+   * Advance one frame. input = { head, hands:[l,r], grip:[bool,bool], crouch } in metres in
+   * tracking space, already multiplied by the player's calibration * size.
+   */
+  update(dt, input) {
+    const p = this.p, s = this.size, w = this.world;
+    this.events.length = 0;
+    if (!finite3(input.head) || !finite3(input.hands[0]) || !finite3(input.hands[1])) return;
+    if (!this.ready) this.teleport(this.head, this.yaw, input);
+    dt = clamp(dt, 1e-4, 0.05);
+    const wasFree = !this.hands[0].touching && !this.hands[1].touching;
+    for (const h of this.hands) { h.was = h.touching; h.touching = false; }
+    w.depenetrate(this.head, p.headRadius * s, this.mask);   // e.g. a door closed on us
+
+    this._water(dt, input);
+    const g = GRAVITY * this.gravityScale * (1 - 0.92 * this.inWater);
+
+    // 1. ballistic motion while no hand is planted
+    const rig0 = copy(T.d, this.rig);
+    if (wasFree) {
+      madd(this.rig, this.vel, dt); this.rig.y -= 0.5 * g * dt * dt;
+      this.vel.y -= g * dt;
+      const sp = len(this.vel); if (sp > p.terminal) scale(this.vel, p.terminal / sp);
+    }
+    const fallSpeed = -this.vel.y;
+    const want = rotY(input.head, this.yaw, v3());
+    want.x += this.rig.x; want.y += this.rig.y; want.z += this.rig.z;
+
+    // 2. hands: how far must the body move so that blocked hands stay on their anchor?
+    const mv = set(T.mv, 0, 0, 0); let n = 0;
+    for (let i = 0; i < 2; i++) {
+      const h = this.hands[i], t = this._target(i, input, want);
+      if (h.ghost) continue;
+      w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
+      const m = v3(t.x - h.pos.x, t.y - h.pos.y - 2 * GRAVITY * dt * dt, t.z - h.pos.z);
+      const out = v3();
+      const hit = this._handCast(h.pos, m, out, h);
+      const grip = p.gripAssist && input.grip && input.grip[i];
+      let held = !hit && h.was && grip;
+      if (!hit && h.was && !held) {   // still within the contact skin?
+        const nn = set(T.a, -h.normal.x * p.skin * s, -h.normal.y * p.skin * s, -h.normal.z * p.skin * s);
+        const k = w.sphereCast(t, p.handRadius * s, nn, this.mask);
+        if (k) { held = true; h.skin = true; h.prim = k.prim; set(h.normal, k.nx, k.ny, k.nz); }
+      } else h.skin = false;
+      if (!hit && !h.was && len(m) < 1.2 * dt) { // a slow hand laid on a surface takes hold; a fast brush does not
+        const k = this._near(t, p.handRadius * s, 0.01 * s);
+        if (k) { held = h.skin = true; copy(out, t); h.prim = k; set(h.normal, primNormal.x, primNormal.y, primNormal.z); }
+      }
+      if (hit || held) {
+        if (h.was) sub(h.pos, t, h.off); else sub(out, t, h.off);
+        if (h.skin) madd(h.off, h.normal, -dot(h.off, h.normal)); // drag along the surface, never towards it
+        h.touching = true; n++;
+        mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z;
+        if (!h.was) {
+          h.speed = len(m) / dt;
+          this.events.push({ type: 'hand', i, speed: h.speed, prim: h.prim, pos: { ...out } });
+        }
+      }
+    }
+    if (n === 2) scale(mv, 0.5);
+    if (n) set(this.vel, 0, 0, 0);
+
+    // 3. move the body (velocity + hands + the player physically moving their head)
+    const startY = this.head.y;
+    const total = v3(want.x + mv.x - this.head.x, want.y + mv.y - this.head.y, want.z + mv.z - this.head.z);
+    this._moveBody(total, true);
+
+    // 4. the ground carries the body column
+    const crouch = clamp(input.crouch === undefined ? 1 : input.crouch, 0.45, 1);
+    const br = p.chestRadius * s, D = Math.max(0.02, p.restHeight * s * crouch - br);
+    const col = w.sphereCast(this.head, br, set(T.a, 0, -D, 0), this.mask);
+    this.grounded = false;
+    let lift = 0;
+    if (col) {
+      const comp = D * (1 - col.t), ny = col.ny;
+      if (ny > 0.5) {
+        this.grounded = true;
+        const cancel = clamp(startY - this.head.y, 0, comp);   // never sink further into the ground
+        this._lift(cancel);
+        lift = Math.min(comp - cancel, 3.2 * s * dt);
+        if (wasFree && fallSpeed > 1.2) this.events.push({ type: 'land', speed: fallSpeed, prim: col.prim, pos: { ...this.head } });
+        if (this.vel.y < 0) this.vel.y = 0;
+        if (!n) {
+          const vh = Math.hypot(this.vel.x, this.vel.z), f = p.bodyFriction * (col.prim.slip ? 0.2 : 1) * (1 - this.inWater) * dt;
+          const k = vh > f ? 1 - f / vh : 0; this.vel.x *= k; this.vel.z *= k;
+        }
+      } else if (!n) { // resting on an edge: roll off it
+        const l = Math.hypot(col.nx, col.nz) || 1;
+        this.vel.x += (col.nx / l) * 6 * dt; this.vel.z += (col.nz / l) * 6 * dt;
+      }
+    }
+
+    // 5. release-velocity window: rig motion only, so ducking your real head never launches you
+    this._rigFromHead(input);
+    this.hist.push({ x: (this.rig.x - rig0.x) / dt, y: (this.rig.y - rig0.y) / dt, z: (this.rig.z - rig0.z) / dt, dt });
+    let sum = 0; for (const e of this.hist) sum += e.dt;
+    while (this.hist.length > 2 && sum - this.hist[0].dt >= p.historyTime) sum -= this.hist.shift().dt;
+    if (lift > 0) { this._lift(lift); this._rigFromHead(input); }
+
+    // 6. final hand positions relative to where the body really ended up
+    for (let i = 0; i < 2; i++) {
+      const h = this.hands[i], t = this._target(i, input, this.head);
+      if (h.ghost) { h.ghost = this._placeHand(i); copy(h.prevLocal, input.hands[i]); continue; }
+      const d = sub(t, h.pos, v3());
+      if (h.touching && p.gripAssist && input.grip && input.grip[i] && len(d) < 0.02) continue;
+      const out = v3();
+      const hit = this._handCast(h.pos, d, out, h);
+      copy(h.pos, out);
+      if (hit) h.touching = true;
+      if (h.touching && len(sub(t, h.pos, d)) > p.unstickDist * s) {
+        // Anchor left far behind: free the hand if there is a clear line from the head.
+        if (!w.sphereCast(this.head, p.handRadius * s, sub(t, this.head, d), this.mask)) { copy(h.pos, t); h.touching = false; }
+      }
+      copy(h.prevLocal, input.hands[i]);
+    }
+
+    // 7. store the velocity the body will carry if both hands let go next frame
+    if (this.hands[0].touching || this.hands[1].touching) {
+      const a = set(T.a, 0, 0, 0); for (const e of this.hist) madd(a, e, e.dt / sum);
+      const sp = len(a), max = p.maxJumpSpeed * this.boost;
+      if (sp > p.velocityLimit) scale(copy(this.vel, a), Math.min(p.jumpMultiplier * this.boost, max / sp));
+      else set(this.vel, 0, 0, 0);
+    }
+
+    // 8. failsafe: never leave the map
+    if (!finite3(this.head) || !w.inBounds(this.head)) { this.resets++; this.teleport(this.safe, this.yaw, input); }
+    else if (this.grounded && (this.safeT += dt) > 0.5) { this.safeT = 0; copy(this.safe, this.head); }
+  }
+
+  /** Primitive whose surface is within `gap` of a sphere (normal left in primNormal), else null. */
+  _near(q, r, gap) {
+    const R = r + gap, c = this.world.query(q.x - R, q.y - R, q.z - R, q.x + R, q.y + R, q.z + R, this.mask);
+    for (let i = 0; i < c.length; i++) if (primDist(c[i], q.x, q.y, q.z) < R) return c[i];
+    return null;
+  }
+
+  _lift(y) {
+    if (y <= 0) return;
+    const d = set(T.a, 0, y, 0), hit = this.world.sphereCast(this.head, this.p.headRadius * this.size, d, this.mask);
+    this.head.y += y * (hit ? hit.t : 1);
+  }
+
+  _water(dt, input) {
+    this.inWater = 0;
+    const ws = this.world.water; if (!ws) return;
+    for (const q of ws) {
+      const h = this.head;
+      if (h.x < q[0] || h.z < q[1] || h.x > q[2] || h.z > q[3] || h.y > q[4] + 0.6 || h.y < q[5]) continue;
+      const f = this.inWater = clamp((q[4] - (h.y - 0.55)) / 0.55, 0, 1);
+      if (!f) return;
+      scale(this.vel, Math.exp(-1.3 * f * dt));
+      this.vel.y += clamp(q[4] + 0.1 - h.y, -0.3, 1) * 5 * f * dt;    // float with the head near the surface
+      for (let i = 0; i < 2; i++) {                                 // swim: pulling water pushes you
+        const k = this.hands[i];
+        if (k.touching || k.pos.y > q[4]) continue;
+        const d = rotY(sub(input.hands[i], k.prevLocal, T.a), this.yaw, T.b);
+        const sp = len(d) / dt;
+        if (sp > 0.6 && sp < 12) madd(this.vel, d, -1.1 * f);
+      }
+      const sp = len(this.vel); if (sp > 3.6 * this.boost) scale(this.vel, 3.6 * this.boost / sp);
+      return;
+    }
+  }
+}

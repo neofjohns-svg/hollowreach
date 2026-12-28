@@ -1,0 +1,34 @@
+// Headless client that walks real routes at human speed. Used by tests and `npm run bot`.
+import WebSocket from 'ws';
+import { Nav } from '../shared/nav.js'; import { staticWorld, getMap } from '../shared/maps/index.js'; import { MASK_MONSTER, MASK_RUNNER } from '../shared/collision.js';
+import { encodePose, decodeSnap, VERSION, F_GROUND } from '../shared/protocol.js'; import { dist } from '../shared/math.js';
+const navs = {}; const navFor = (map, mon) => (navs[map + mon] ??= new Nav(staticWorld(map), mon ? { radius: 0.3, reach: 2, mask: MASK_MONSTER } : { mask: MASK_RUNNER, reach: 1.5 }));
+export class Bot {
+  constructor(url, { token, speed = 4, insecure } = {}) { Object.assign(this, { url, token, speed, insecure }); this.ev = []; this.log = []; this.peers = {}; this.voice = 0; this.corrections = []; this.pos = null; this.path = []; this.handsAt = null; this.waiters = []; }
+  connect() {
+    return new Promise((ok, no) => {
+      const ws = (this.ws = new WebSocket(this.url, { rejectUnauthorized: !this.insecure })); ws.binaryType = 'nodebuffer';
+      ws.on('open', () => this.send({ t: 'hello', token: this.token, v: VERSION })); ws.on('error', no); ws.on('close', (c) => { this.closed = c; clearInterval(this.timer); });
+      ws.on('message', (b, bin) => { if (bin) return this.onBin(b); const d = JSON.parse(b); this.on(d); if (d.t === 'welcome') ok(this); });
+      this.timer = setInterval(() => this.step(1 / 30), 1000 / 30);
+    });
+  }
+  send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
+  onBin(b) { if (b[0] === 3) { this.voice++; this.voiceFrom = b[1]; return; } const s = decodeSnap(new DataView(b.buffer, b.byteOffset, b.length)); this.peers = {}; for (const e of s.list) this.peers[e.slot] = e; this.snap = s; this.srvT = s.time; }
+  on(d) {
+    if (d.t === 'welcome') { this.token = d.token; this.profile = d.p; } if (d.t === 'profile') this.profile = d.p; if (d.t === 'room') { this.room = d; this.me = d.players.find((p) => p.slot === d.you); } if (d.t === 'obj') this.obj = d;
+    if (d.t === 'spawn') { this.map = d.map; this.role = d.role; this.pos = { ...d.pos }; this.epoch = d.epoch; this.path = []; this.handsAt = null; } if (d.t === 'ghost') this.role = 'ghost';
+    if (d.t === 'correct') { this.corrections.push(d.why); this.epoch = d.epoch; this.pos = { ...d.pos }; this.path = []; } if (d.t === 'ev') this.ev.push(d); if (d.t === 'err') this.err = d.m; if (d.t === 'reward') this.reward = d; if (d.t === 'left') this.room = null;
+    this.waiters = this.waiters.filter(([f, r]) => { if (f(this)) { r(this); return false; } return true; });
+  }
+  until(f, ms = 8000, what = f.toString()) { return new Promise((ok, no) => { if (f(this)) return ok(this); let k; const t = setInterval(() => { if (f(this)) { clearInterval(t); clearTimeout(k); ok(this); } }, 20); k = setTimeout(() => { clearInterval(t); no(new Error('timeout: ' + what)); }, ms); }); }
+  goto(p) { const n = navFor(this.map, this.role === 'monster'), path = n.path(this.pos, p); if (!path) return false; this.path = path; this.goal = p; return true; }
+  step(dt) {
+    if (!this.pos || this.ws.readyState !== 1) return; let d = this.speed * dt;
+    while (d > 0 && this.path.length) { const q = this.path[0], l = dist(q, this.pos); if (l <= d) { this.pos = { ...q }; this.path.shift(); d -= l; } else { const k = d / l; this.pos.x += (q.x - this.pos.x) * k; this.pos.y += (q.y - this.pos.y) * k; this.pos.z += (q.z - this.pos.z) * k; d = 0; } }
+    const I = { x: 0, y: 0, z: 0, w: 1 }, h = (s) => (this.handsAt ? { p: this.handsAt, q: I } : { p: { x: this.pos.x + s * 0.25, y: this.pos.y - 0.4, z: this.pos.z }, q: I });
+    this.ws.send(encodePose(this.epoch, F_GROUND, this.srvT || 0, { head: { p: this.pos, q: I }, hands: [h(-1), h(1)] }));
+  }
+  close() { clearInterval(this.timer); this.ws.close(); }
+}
+export { getMap };

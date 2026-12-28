@@ -1,0 +1,37 @@
+// Procedural, tileable 256x256 textures packed into one array texture (single world material).
+import { rng } from '../shared/math.js';
+export const TEX = 256, LAYERS = 19;
+const smooth = (t) => t * t * (3 - 2 * t);
+function noise(seed, per) { const r = rng(seed), g = Array.from({ length: per * per }, r); return (x, y) => { x = (x * per) % per; y = (y * per) % per; const X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y), X1 = (X + 1) % per, Y1 = (Y + 1) % per; return (g[Y * per + X] * (1 - a) + g[Y * per + X1] * a) * (1 - b) + (g[Y1 * per + X] * (1 - a) + g[Y1 * per + X1] * a) * b; }; }
+const fbm = (seed, base = 4, oct = 4) => { const n = Array.from({ length: oct }, (_, i) => noise(seed + i * 71, base << i)); return (x, y) => { let s = 0, a = 0.5, t = 0; for (const f of n) { s += f(x, y) * a; t += a; a *= 0.55; } return s / t; }; };
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), clamp = (v) => Math.max(0, Math.min(1, v)), mul = (c, k) => c.map((v) => v * k);
+const line = (u, n, w) => { const f = (u * n) % 1, d = Math.min(f, 1 - f) / n; return clamp(1 - d / w); };
+export function makeTextures() {
+  const A = fbm(1), B = fbm(9, 8, 4), C = fbm(33, 16, 3), D = fbm(77, 2, 5), S = noise(5, 128);
+  const panel = (x, y, n, base, dark, w = 0.006) => { const e = Math.max(line(x, n, w), line(y, n, w)); return mix(mix(base, dark, A(x, y) * 0.6), mul(dark, 0.45), e); };
+  const L = [
+    (x, y) => { const c = mix([0.36, 0.36, 0.35], [0.56, 0.55, 0.53], A(x, y) * 0.8 + S(x, y) * 0.2); return mul(c, clamp((D(x, y) - 0.4) * 3) * 0.35 + 0.68); },                               // concrete
+    (x, y) => { const c = panel(x, y, 2, [0.5, 0.53, 0.56], [0.33, 0.36, 0.4]); const u = (x * 2) % 1, v = (y * 2) % 1, r = Math.hypot(Math.min(u, 1 - u) - 0.07, Math.min(v, 1 - v) - 0.07); return r < 0.02 ? [0.68, 0.7, 0.72] : c; }, // metal
+    (x, y) => { const c = panel(x, y, 6, [0.76, 0.79, 0.77], [0.6, 0.65, 0.62], 0.005); return mix(c, [0.36, 0.33, 0.24], clamp((D(x, y) - 0.6) * 3.2)); },                                        // tile
+    (x, y) => mix([0.42, 0.22, 0.12], [0.33, 0.35, 0.36], clamp((B(x, y) - 0.42) * 5)).map((v) => v * (0.75 + 0.4 * C(x, y))),                                                               // rust
+    (x, y) => { const h = B(x, y), k = Math.abs(A(x, y) - 0.5) * 2; return mul(mix([0.25, 0.23, 0.22], [0.5, 0.46, 0.42], h), 0.55 + 0.6 * clamp(k * 3)); },                                  // rock
+    (x, y) => mul(mix([0.27, 0.19, 0.12], [0.46, 0.35, 0.23], B(x, y)), 0.75 + 0.5 * S(x, y) * C(x, y)),                                                                                    // dirt
+    (x, y) => { const i = Math.floor(x * 6), g = A((x * 4) % 1, (y * 0.5 + i * 0.37) % 1), k = noise0(i); return mul(mix([0.4, 0.27, 0.15], [0.62, 0.44, 0.27], g), (0.75 + 0.3 * k) * (1 - 0.75 * Math.max(line(x, 6, 0.004), line((y + i * 0.31) % 1, 1, 0.003)))); }, // planks
+    (x, y) => { const v = A((x * 3) % 1, y * 0.5), k = Math.abs(v - 0.5) * 2; return mul(mix([0.2, 0.15, 0.11], [0.42, 0.33, 0.25], clamp(k * 2.4)), 0.8 + 0.35 * C(x, y)); },               // bark
+    (x, y) => mix(mix([0.13, 0.19, 0.1], [0.27, 0.34, 0.16], C(x, y)), [0.29, 0.22, 0.14], clamp((A(x, y) - 0.56) * 4)).map((v) => v * (0.8 + 0.45 * S(x, y))),                              // grass
+    (x, y) => { const c = (Math.floor(x * 4) + Math.floor(y * 4)) % 2 ? [0.64, 0.61, 0.57] : [0.38, 0.36, 0.38], v = clamp(1 - Math.abs(A(x, y) - 0.5) * 22); return mul(mix(c, [0.8, 0.78, 0.75], v * 0.4), (0.7 + 0.45 * D(x, y)) * (1 - 0.5 * Math.max(line(x, 4, 0.003), line(y, 4, 0.003)))); }, // marble
+    (x, y) => mul(mix(y < 0.5 ? [0.56, 0.6, 0.56] : [0.66, 0.65, 0.6], [0.4, 0.38, 0.33], clamp((D(x, y) - 0.52) * 4)), 0.85 + 0.25 * B(x, y)),                                               // plaster
+    (x, y) => { const u = (x * 12) % 1, v = (y * 12) % 1, b = Math.min(Math.abs(u - 0.5), Math.abs(v - 0.5)) > 0.24; return b ? [0.1, 0.11, 0.12] : mul([0.45, 0.47, 0.5], 0.7 + 0.5 * B(x, y)); }, // grate
+    (x, y) => mix([0.4, 0.56, 0.58], [0.6, 0.76, 0.76], clamp(A(x, y) + (Math.abs(((x + y) * 3) % 1 - 0.5) < 0.05 ? 0.4 : 0))),                                                              // glass
+    (x, y) => { const p = (Math.floor(x * 8) + Math.floor(y * 8)) % 2; return mul(p ? [0.34, 0.17, 0.2] : [0.27, 0.15, 0.22], 0.7 + 0.5 * S(x, y) + 0.2 * A(x, y)); },                       // carpet
+    () => [1, 1, 1],                                                                                                                                                                         // lamp
+    (x, y) => { const row = Math.floor(y * 10), u = (x * 5 + (row % 2) * 0.5) % 1, m = Math.max(line(u, 1, 0.045), line(y, 10, 0.005)), k = noise0(row * 7 + Math.floor((x * 5 + (row % 2) * 0.5) % 5)); return mix(mul(mix([0.42, 0.2, 0.15], [0.56, 0.32, 0.24], k), 0.75 + 0.4 * B(x, y)), [0.42, 0.4, 0.37], m * 0.8); }, // brick
+    (x, y) => mul(mix([0.07, 0.13, 0.08], [0.2, 0.29, 0.14], C(x, y)), 0.6 + 0.8 * S(x, y)),                                                                                                 // leaves
+    (x, y) => mix([0.42, 0.3, 0.6], [0.8, 0.68, 1], clamp(Math.abs(B(x, y) - 0.5) * 5)),                                                                                                     // crystal
+    (x, y) => mul((x * 4 + y * 4) % 1 < 0.5 ? [0.72, 0.55, 0.1] : [0.13, 0.12, 0.12], 0.6 + 0.6 * A(x, y)),                                                                                  // hazard
+  ];
+  const out = new Uint8Array(TEX * TEX * 3 * LAYERS); let o = 0;
+  for (const f of L) for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) for (const v of f((x + 0.5) / TEX, (y + 0.5) / TEX)) out[o++] = Math.round(clamp(v) * 255);
+  return out;
+}
+const noise0 = (i) => { const s = Math.sin(i * 127.1 + 3.3) * 43758.5; return s - Math.floor(s); };

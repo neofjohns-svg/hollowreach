@@ -1,0 +1,56 @@
+// Game rules and tunables shared by client and server. The server is the authority.
+import { rng, hashStr } from './math.js';
+
+export const RULES = {
+  minPlayers: 2, maxPlayers: 10,
+  countdown: 8, headStart: 14, roundTime: 480, results: 14, graceDisconnect: 30,
+  relayTime: 5, relayReach: 0.42, cellReach: 0.55, deliverReach: 1.9, extractReach: 1.9, extractTime: 2,
+  tagRadius: 0.62, tagCooldown: 0.7, voiceRange: 16, interestRange: 45,
+  ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
+};
+/** Role movement profile. Monster: bigger, longer reach, slightly faster, but cannot use wards. */
+export const ROLES = {
+  runner: { size: 1, boost: 1, eye: 0.8 },
+  monster: { size: 1.3, boost: 1.04, eye: 1.04 },
+};
+export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));
+export const cellsNeeded = (runners) => Math.min(3, 1 + Math.floor(runners / 3));
+
+export const levelFor = (xp) => Math.floor((1 + Math.sqrt(1 + xp / 62.5)) / 2);   // inverse of xpForLevel
+export const xpForLevel = (l) => 250 * l * (l - 1);
+
+// ---- cosmetics: purely visual, never gameplay.
+export const HATS = {
+  none: { name: 'No hat', price: 0, level: 1 }, acorn: { name: 'Acorn Cap', price: 120, level: 1 }, cone: { name: 'Road Cone', price: 180, level: 2 },
+  mushroom: { name: 'Toadstool', price: 260, level: 3 }, miner: { name: 'Pit Helmet', price: 340, level: 4 }, topper: { name: 'Tall Topper', price: 480, level: 5 },
+  sprout: { name: 'Sprout', price: 600, level: 7 }, crown: { name: 'Tin Crown', price: 1000, level: 10 },
+};
+export const BODIES = {
+  moss: { name: 'Moss', price: 0, level: 1, c: [0.3, 0.42, 0.25] }, clay: { name: 'Clay', price: 0, level: 1, c: [0.55, 0.32, 0.22] }, slate: { name: 'Slate', price: 0, level: 1, c: [0.3, 0.36, 0.45] },
+  plum: { name: 'Plum', price: 100, level: 1, c: [0.42, 0.2, 0.42] }, sand: { name: 'Sand', price: 100, level: 2, c: [0.72, 0.6, 0.4] }, teal: { name: 'Teal', price: 200, level: 3, c: [0.12, 0.5, 0.48] },
+  brick: { name: 'Brick', price: 200, level: 4, c: [0.6, 0.18, 0.14] }, snow: { name: 'Snow', price: 400, level: 6, c: [0.85, 0.88, 0.92] }, ink: { name: 'Ink', price: 700, level: 8, c: [0.06, 0.06, 0.09] },
+};
+export const FLAMES = {
+  ember: { name: 'Ember', price: 0, level: 1, c: [1, 0.62, 0.25] }, mint: { name: 'Mint', price: 150, level: 2, c: [0.4, 1, 0.7] }, sky: { name: 'Sky', price: 150, level: 2, c: [0.4, 0.75, 1] },
+  rose: { name: 'Rose', price: 300, level: 4, c: [1, 0.4, 0.6] }, violet: { name: 'Violet', price: 450, level: 6, c: [0.7, 0.45, 1] }, moon: { name: 'Moonlight', price: 800, level: 9, c: [0.9, 0.95, 1] },
+};
+export const SHOP = { hat: HATS, body: BODIES, flame: FLAMES };
+export const DEFAULT_LOADOUT = { hat: 'none', body: 'moss', flame: 'ember' };
+
+// ---- daily challenges: three a day, the same for everybody.
+export const CHALLENGES = [
+  { id: 'rounds', text: 'Finish 3 rounds', key: 'rounds', goal: 3, coins: 80, xp: 120 }, { id: 'relays', text: 'Relight 4 relays', key: 'relays', goal: 4, coins: 100, xp: 150 },
+  { id: 'cells', text: 'Deliver 2 ember cells', key: 'cells', goal: 2, coins: 100, xp: 150 }, { id: 'escape', text: 'Escape twice', key: 'escapes', goal: 2, coins: 150, xp: 200 },
+  { id: 'tags', text: 'Snuff 3 runners as the Hush', key: 'tags', goal: 3, coins: 120, xp: 180 }, { id: 'survive', text: 'Survive 8 minutes in total', key: 'survival', goal: 480, coins: 110, xp: 160 },
+  { id: 'distance', text: 'Travel 1500 metres', key: 'distance', goal: 1500, coins: 90, xp: 130 },
+];
+export const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);
+export function dailyChallenges(day = dayKey()) {
+  const r = rng(hashStr('daily' + day)), pool = [...CHALLENGES], out = [];
+  while (out.length < 3) out.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  return out;
+}
+const ADJ = ['Quiet', 'Brave', 'Mossy', 'Sooty', 'Lucky', 'Tiny', 'Wobbly', 'Swift', 'Sleepy', 'Dusty', 'Nimble', 'Gentle', 'Rusty', 'Cosmic', 'Foggy', 'Jolly'];
+const NOUN = ['Moth', 'Badger', 'Lantern', 'Pebble', 'Newt', 'Acorn', 'Candle', 'Beetle', 'Otter', 'Thistle', 'Marble', 'Cricket', 'Turnip', 'Comet', 'Puffin', 'Fern'];
+/** Generated names only: no free text means no name moderation problem. */
+export const randomName = (r = Math.random) => ADJ[Math.floor(r() * ADJ.length)] + NOUN[Math.floor(r() * NOUN.length)] + Math.floor(10 + r() * 90);

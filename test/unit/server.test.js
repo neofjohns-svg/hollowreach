@@ -1,0 +1,75 @@
+import { test, describe, after } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import https from 'node:https';
+import { createServer } from '../../server/server.js'; import { selfSigned } from '../../server/cert.js'; import { Bot, getMap } from '../../scripts/botlib.js'; import { Profiles } from '../../server/profiles.js';
+import { encodePose, decodePose, encodeSnap, decodeSnap, packQuat, unpackQuat } from '../../shared/protocol.js'; import { dailyChallenges, levelFor, xpForLevel, RULES } from '../../shared/rules.js'; import { dist } from '../../shared/math.js';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const servers = [], up = async (o = {}) => { const s = createServer({ fast: 0.04, ...o }); servers.push(s); const p = await s.listen(0); s.url = `ws://127.0.0.1:${p}/ws`; return s; };
+const lobby = async (s, n) => { const b = await Promise.all(Array.from({ length: n }, () => new Bot(s.url).connect())); b[0].send({ t: 'create' }); await b[0].until((q) => q.room); for (const x of b.slice(1)) x.send({ t: 'join', code: b[0].room.code }); await Promise.all(b.map((x) => x.until((q) => q.room?.players.length === n))); return b; };
+const start = async (b, map) => { for (const x of b) { if (map) x.send({ t: 'vote', map }); x.send({ t: 'ready', v: true }); } await Promise.all(b.map((x) => x.until((q) => q.room.phase === 'play' && q.map !== 'gym'))); const mon = b.find((x) => x.role === 'monster'); return { mon, runners: b.filter((x) => x !== mon) }; };
+
+// Every test owns its server and mostly waits on game time, so they run side by side.
+describe('server', { concurrency: true }, () => {
+after(() => { for (const s of servers) s.stop(); setTimeout(() => process.exit(), 500).unref(); }); // a failed test must not hang the run
+test('pose and snapshot encoding round-trips within a centimetre / a degree', () => {
+  const q = { x: 0.5, y: -0.5, z: 0.1, w: Math.sqrt(1 - 0.51) }, u = unpackQuat(packQuat(q)); const d = Math.abs(q.x * u.x + q.y * u.y + q.z * u.z + q.w * u.w); assert.ok(d > 0.9999);
+  const body = { head: { p: { x: -40.123, y: 3.2, z: 77.7 }, q }, hands: [{ p: { x: 1, y: 2, z: 3 }, q }, { p: { x: -1, y: -2, z: -3 }, q }] };
+  const p = decodePose(new DataView(encodePose(7, 3, 123456, body))); assert.equal(p.epoch, 7); assert.ok(dist(p.body.head.p, body.head.p) < 0.005);
+  const s = decodeSnap(new DataView(encodeSnap(99, 5, [{ slot: 9, flags: 1, body }, { slot: 2, flags: 0, body }]))); assert.equal(s.list[0].slot, 9); assert.equal(s.doors, 5); assert.ok(dist(s.list[1].body.hands[1].p, body.hands[1].p) < 0.005);
+});
+test('lobbies: public matchmaking groups, codes join, 11th player refused, spares start new lobby', async () => {
+  const s = await up(); const b = await Promise.all(Array.from({ length: 11 }, () => new Bot(s.url).connect()));
+  for (const x of b) { x.send({ t: 'quick' }); await x.until((q) => q.room); }
+  assert.equal(new Set(b.slice(0, 10).map((x) => x.room.code)).size, 1); assert.notEqual(b[10].room.code, b[0].room.code);
+  b[10].send({ t: 'join', code: b[0].room.code }); await b[10].until((q) => q.err); assert.match(b[10].err, /full/); b[10].err = null; b[10].send({ t: 'join', code: 'zzzzz' }); await b[10].until((q) => q.err); assert.match(b[10].err, /No room/);
+  await b[0].until((q) => Object.keys(q.peers).length === 9, 4000, 'sees 9 peers'); b.forEach((x) => x.close()); s.stop();
+});
+test('full round: objectives, gate, escape, rewards, back to lobby', async (t) => {
+  const s = await up(), b = await lobby(s, 3), { mon, runners: [a, c] } = await start(b, 'lab'), M = getMap('lab');
+  assert.equal(b.filter((x) => x.role === 'monster').length, 1); await a.until((q) => q.obj);
+  a.speed = c.speed = 8; assert.equal(a.obj.relays.length, 3); assert.equal(a.obj.cells.length, 1);
+  await Promise.all([a, c].map(async (w, k) => { for (const [j, r] of a.obj.relays.entries()) if (j % 2 === k) { const P = M.relays[r.i]; assert.ok(w.goto({ ...P, y: P.y + 0.3 }), 'path'); await w.until((q) => !q.path.length, 40000, 'walk'); w.handsAt = P; await w.until((q) => q.obj.relays.find((z) => z.i === r.i).p >= 1, 9000, 'relay'); w.handsAt = null; } }));
+  const cell = M.cells[a.obj.cells[0].i]; assert.ok(c.goto(cell)); await c.until((q) => q.obj.cells[0].s === 'carry', 40000, 'cell'); assert.equal(c.obj.open, -1);
+  assert.ok(c.goto(M.exits[0])); await c.until((q) => q.obj.open >= 0, 40000, `gate opens (corrections ${[...a.corrections, ...c.corrections]})`); for (const w of [a, c]) assert.ok(w.goto(M.exits[w.obj.open]));
+  await a.until((q) => q.ev.some((e) => e.e === 'end'), 45000, 'end'); const e = a.ev.find((q) => q.e === 'end'); assert.equal(e.won, 'runners'); assert.equal(e.rows.filter((r) => r.escaped).length, 2);
+  await a.until((q) => q.reward && q.profile.xp > 0); assert.equal(a.profile.stats.escapes, 1); assert.equal(a.profile.stats.wins, 1); await a.until((q) => q.room.phase === 'lobby' && q.map === 'gym');
+  t.diagnostic(`corrections while walking legitimate routes: ${b.map((x) => x.corrections.length)}`); assert.equal(a.corrections.length + c.corrections.length, 0); b.forEach((x) => x.close()); s.stop();
+});
+test('tagging: needs reach and line of sight, turns runner into spectator, ends round', async () => {
+  const s = await up(), b = await lobby(s, 3), { mon, runners: [a, c] } = await start(b, 'mall'); await mon.until((q) => q.srvT > q.room.huntAt + 100 && a.snap && q.snap);
+  mon.send({ t: 'tag', slot: a.room.you, time: mon.srvT }); await mon.until(() => s.stats.tagRejected === 1, 8000, 'far tag refused'); assert.equal(a.role, 'runner');
+  const get = async (r) => { mon.speed = 6; for (let k = 0; k < 1500 && r.role === 'runner'; k++) { if (!mon.path.length || k % 20 === 0) mon.goto(r.pos); if (dist(mon.pos, r.pos) < 1.3) { mon.handsAt = { ...r.pos }; await sleep(120); mon.send({ t: 'tag', slot: r.room.you, time: mon.srvT }); } await sleep(50); } mon.handsAt = null; assert.equal(r.role, 'ghost'); };
+  await get(a); assert.ok(!mon.ev.some((e) => e.e === 'end')); await c.until((q) => !(a.room.you in q.peers), 8000, 'ghosts are invisible to the living'); await a.until((q) => c.room.you in q.peers, 8000, 'spectators see players');
+  await get(c); await mon.until((q) => q.ev.some((e) => e.e === 'end')); assert.equal(mon.ev.find((e) => e.e === 'end').won, 'monster'); await mon.until((q) => q.profile.stats.tags === 2); b.forEach((x) => x.close()); s.stop();
+});
+test('anti-cheat: teleport, wall clip, long arms and hovering are corrected; persistent cheaters are removed', async () => {
+  const s = await up(), b = await lobby(s, 2); const [a] = b; await sleep(400); const far = { x: -14, y: 1, z: 14 }; a.pos = { ...far }; await a.until((q) => q.corrections.length); assert.match(a.corrections[0], /speed|clip/); assert.ok(dist(a.pos, far) > 2); // exact limits: anticheat.test.js
+  b[0].handsAt = { x: a.pos.x + 3, y: a.pos.y, z: a.pos.z }; await a.until((q) => q.corrections.includes('reach')); a.handsAt = null; await sleep(200);
+  a.goto({ x: -2, y: 1, z: -9 }); await a.until((q) => !q.path.length); const n = a.corrections.length; let k = 0; a.step = function (dt) { if (k++ < 90) { this.pos.y += 0.1; } Bot.prototype.step.call(this, dt); }; await a.until((q) => q.corrections.slice(n).includes('fly'), 6000, 'fly'); delete a.step;
+  await sleep(200); a.step = function (dt) { this.pos = { x: 12, y: 3, z: 12 }; Bot.prototype.step.call(this, dt); }; await a.until((q) => q.closed === 4003, 9000, 'kicked'); b.forEach((x) => x.close()); s.stop();
+});
+test('disconnect and resume keeps role and position; leaving monster ends the round', async () => {
+  const s = await up(), b = await lobby(s, 3), { mon, runners: [a] } = await start(b, 'mines'); await sleep(300); const you = a.room.you, pos = { ...a.pos }; a.ws.terminate(); clearInterval(a.timer); await mon.until((q) => q.ev.some((e) => e.e === 'lost'));
+  const r = await new Bot(s.url, { token: a.token }).connect(); await r.until((q) => q.pos && q.room && q.obj); assert.equal(r.room.you, you); assert.equal(r.role, 'runner'); assert.equal(r.room.phase, 'play'); assert.ok(dist(r.pos, pos) < 0.2);
+  mon.send({ t: 'leave' }); await r.until((q) => q.ev.some((e) => e.e === 'end' && e.why === 'monsterleft')); r.close(); b.forEach((x) => x.close()); s.stop();
+});
+test('voice: relayed by proximity; mute, report and gag work', async () => {
+  const s = await up(), [a, b, c] = await lobby(s, 3); await sleep(300); const say = () => { for (let i = 0; i < 5; i++) a.ws.send(Buffer.from([3, 0, i, 1, 2, 3, 4])); };
+  say(); await b.until((q) => q.voice === 5 && c.voice === 5); assert.equal(b.voiceFrom, a.room.you); b.send({ t: 'mute', slot: a.room.you, v: true }); await sleep(300); say(); await c.until((q) => q.voice === 10); await sleep(150); assert.equal(b.voice, 5);
+  c.goto({ x: 14.5, y: 1, z: 14.5 }); c.speed = 6; await c.until((q) => !q.path.length, 9000); await sleep(150); const v = c.voice; say(); await sleep(150); assert.equal(c.voice, v, 'out of range hears nothing');
+  b.send({ t: 'report', slot: a.room.you, reason: 'voice' }); c.send({ t: 'report', slot: a.room.you, reason: 'voice' }); await a.until((q) => q.room.gagged); [a, b, c].forEach((x) => x.close()); s.stop();
+});
+test('progression: server-side purchases, level gates, dailies, persistence', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hr-')), P = new Profiles(dir), { profile: p, token } = P.login(); assert.equal(P.buy(p, 'hat', 'acorn'), 'Not enough coins'); p.coins = 5000; assert.match(P.buy(p, 'hat', 'crown'), /level/); assert.equal(P.buy(p, 'hat', 'acorn'), null); assert.equal(p.coins, 4880); assert.equal(P.equip(p, 'hat', 'acorn'), null);
+  for (const bad of ['__proto__', 'constructor', null, {}, 'nope']) { assert.ok(P.buy(p, 'hat', bad)); assert.ok(P.equip(p, bad, 'none')); } for (let l = 1; l < 30; l++) assert.equal(levelFor(xpForLevel(l)), l);
+  assert.deepEqual(dailyChallenges('2030-01-01'), dailyChallenges('2030-01-01')); for (let i = 0; i < 4; i++) P.award(p, { survival: 200, relays: 2, cells: 1, tags: 1, escapes: 1, distance: 600, win: true }); assert.equal(P.view(p).daily.filter((d) => d.done).length, 3);
+  P.close(); const Q = new Profiles(dir), again = Q.login(token); assert.equal(again.profile.id, p.id); assert.equal(again.profile.xp, p.xp); assert.ok(!fs.readFileSync(path.join(dir, 'profiles.json'), 'utf8').includes(token)); Q.close(); fs.rmSync(dir, { recursive: true });
+});
+test('garbage input does not crash the server; self-signed LAN certificate is valid', async () => {
+  const s = await up(), [a, b] = await lobby(s, 2); for (const m of ['{', 'null', '[]', '{"t":"vote","map":{}}', '{"t":"mute","slot":"x"}', '{"t":"join","code":{"a":1}}', '{"t":"buy","kind":"__proto__","id":"x"}']) a.ws.send(m); for (const n of [0, 1, 3, 37, 38, 39, 600]) a.ws.send(Buffer.alloc(n, 1)); const nan = Buffer.alloc(38, 255); nan[0] = 1; nan[1] = a.epoch; a.ws.send(nan);
+  await sleep(200); assert.equal(b.ws.readyState, 1); b.send({ t: 'rename' }); await sleep(100); [a, b].forEach((x) => x.close()); s.stop();
+  const t = await (async () => { const x = createServer({ tls: selfSigned() }); x.port = await x.listen(0); return x; })(); const code = await new Promise((ok, no) => https.get({ host: '127.0.0.1', port: t.port, path: '/healthz', rejectUnauthorized: false }, (r) => ok(r.statusCode)).on('error', no)); assert.equal(code, 200); t.stop();
+});
+test('anti-cheat: walking through a wall is refused even at legal speed', async () => {
+  const s = await up(), [a, b] = await lobby(s, 2); await sleep(300); assert.ok(a.goto({ x: -11, y: 1, z: -6.5 })); await a.until((q) => !q.path.length, 9000); await sleep(200); const x = a.pos.z;
+  a.step = function (dt) { if (this.pos.z > -14) this.pos.z -= 3 * dt; Bot.prototype.step.call(this, dt); }; a.pos.y = 3.2; await a.until((q) => q.corrections.some((c) => c === 'inside' || c === 'clip'), 6000, 'blocked'); assert.ok(a.pos.z > -9.2 && x > -9); [a, b].forEach((q) => q.close()); s.stop();
+});
+});

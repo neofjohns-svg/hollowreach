@@ -1,0 +1,29 @@
+# Headset checklist
+
+These cannot be verified without a physical Quest. The automated tests cover game logic, networking and an emulated headset. The Docker image has been built and run with 10 simulated players on 0.1 CPU. Deploying to Render itself has not been tested.
+
+**Performance (Quest 2)**
+- [ ] Holds 72 FPS in all four maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
+- [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
+- [ ] Voice with several people talking does not cost frames
+
+**Movement feel**: tune in `DEFAULTS`, `shared/locomotion.js`
+- [ ] Running, jumping, climbing and wall bounces feel good in the empty lobby (`jumpMultiplier`, `maxJumpSpeed`, `historyTime`)
+- [ ] The virtual palm lines up with your real palm (the 0.045 m offset in `readTracking`, `client/main.js`)
+- [ ] Hands hold and let go when you expect (`skin`, `gripAssist`)
+- [ ] Standing height feels right (`restHeight`); try it seated, and with a child's and a tall adult's reach
+- [ ] Fast swings near the headset's tracking limits do not cause jumps
+
+**Comfort**
+- [ ] Snap turn, vignette and the monster's larger scale are comfortable
+- [ ] The wrist display (left hand) is easy to read when you glance at it
+- [ ] Rumble strength is right
+- [ ] Dark areas are navigable on the Quest 2 display; "Mild" and "Off" flicker suit sensitive players
+
+**Sound**
+- [ ] You can tell where the monster is by ear
+- [ ] Microphone permission, voice quality and echo in the Quest browser
+
+**Balance (needs several people)**
+- [ ] A skilled runner can escape the Hush; the Hush is still fun to play
+- [ ] Rounds of 8 minutes suit 2, 5 and 10 players

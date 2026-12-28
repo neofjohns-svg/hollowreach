@@ -1,0 +1,81 @@
+// Level rendering. One material and one array texture for the entire map, one draw per visible chunk.
+import * as THREE from 'three';
+import { getMap } from '../shared/maps/index.js';
+const TEX = 256, LAYERS = 19, MAXL = 4;
+
+export const U = { // uniforms shared by every lit material
+  uTex: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 },
+  uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) },
+  uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 },
+};
+const HEAD = `uniform vec4 uDynP[${MAXL}]; uniform vec3 uDynC[${MAXL}]; uniform vec3 uEye;
+vec3 dyn(vec3 w, vec3 n){ vec3 s=vec3(0.); for(int i=0;i<${MAXL};i++){ vec3 l=uDynP[i].xyz-w; float d=length(l)+.001; float a=max(0.,1.-d/max(uDynP[i].w,.01)); s+=uDynC[i]*a*a*max(0.,dot(l/d,n)*.8+.2);} return s; }`;
+const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uEye; uniform float uFogD,uGain,uTime;
+vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float c=.3+.9*smoothstep(.35,.95,dot(-l,uLampD)); return uLampC*c*(.25+.75*max(0.,dot(l,n)))/(1.+.32*d*d); }
+vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
+
+export const worldMat = new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; ${HEAD}
+  void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=nrm.xyz; vLayer=floor(nrm.w*127.+.5); vU=uv2x/1024.; vE=lit.a; vec3 s=lit.rgb*lit.rgb*2.; vec3 f=fl.xyz*fl.xyz*2.;
+    if(lit.a>.5){ float g=fl.x+fl.y+fl.z; vL=s*(g>.5?dot(fl.xyz,uFlick):1.)*1.3; } else vL=s+vec3(1.,.93,.8)*dot(f,uFlick)+dyn(vW,nrm.xyz);
+    gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; ${FRAG}
+  void main(){ vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
+  #include <colorspace_fragment>
+  }`,
+});
+worldMat.forceSinglePass = true;
+
+/** Lit, vertex-coloured, instanced material for avatars and interactive objects. */
+export const dynMat = new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: `attribute vec3 color; attribute float kind; attribute vec3 iTint; attribute vec4 iFlame; uniform vec3 uAmb; varying vec3 vC,vL,vW,vN; varying float vE; ${HEAD}
+  void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vC=kind>.5&&kind<1.5?color*iTint:color; vE=0.; if(kind>1.5){ vC=iFlame.rgb*iFlame.a*color; vE=1.; }
+    vL=uAmb*(1.5+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `varying vec3 vC,vL,vW,vN; varying float vE; ${FRAG}
+  void main(){ vec3 c=vE>.5?vC:vC*(vL*uGain+lamp(vW,normalize(vN))*min(1.,.22+.5*length(vW-uLampP))); gl_FragColor=finish(c,vW);
+  #include <colorspace_fragment>
+  }`,
+});
+const waterMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+  fragmentShader: `varying vec3 vW; ${FRAG}
+  void main(){ float r=sin(vW.x*2.1+uTime*.9)+sin(vW.z*2.7-uTime*.7)+sin((vW.x+vW.z)*1.3+uTime*.5); vec3 v=normalize(uEye-vW); float fr=pow(1.-abs(v.y),3.); vec3 c=mix(vec3(.004,.014,.03),vec3(.05,.12,.2),fr+.05*r); c+=uLampC*.25*pow(max(0.,1.-length(uLampP-vW)*.2),2.)*(1.+.2*r); vec4 o=finish(c,vW); gl_FragColor=vec4(o.rgb,.72+.2*fr);
+  #include <colorspace_fragment>
+  }` });
+
+const files = {};
+export const prefetch = (id) => (files[id] ??= fetch(`/${id}.bin`).then((r) => { if (!r.ok) throw new Error(`Could not load ${id}`); return r.arrayBuffer(); }).catch((e) => { delete files[id]; throw e; }));
+export async function loadTextures(renderer) {
+  const src = new Uint8Array(await prefetch('textures')), n = TEX * TEX * LAYERS, px = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { px[i * 4] = src[i * 3]; px[i * 4 + 1] = src[i * 3 + 1]; px[i * 4 + 2] = src[i * 3 + 2]; px[i * 4 + 3] = 255; }
+  const t = new THREE.DataArrayTexture(px, TEX, TEX, LAYERS); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; U.uTex.value = t; renderer.initTexture(t);
+}
+
+export class LevelView {
+  constructor(scene) { this.scene = scene; this.group = null; this.far = 40; this.id = null; this.t = 0; this.fl = [1, 1, 1]; }
+  async show(id) {
+    const buf = await prefetch(id); this.clear(); this.id = id; const map = getMap(id), dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; const nv = h.nv, take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
+    const pos = take(Int16Array, nv * 4), uv = take(Int16Array, nv * 2), nrm = take(Int8Array, nv * 4), lit = take(Uint8Array, nv * 4), fl = take(Uint8Array, nv * 4), index = take(Uint32Array, h.ni), g = (this.group = new THREE.Group());
+    for (const c of h.chunks) {
+      const G = new THREE.BufferGeometry(), sl = (a, k) => a.slice(c.v * k, (c.v + c.vn) * k); G.setAttribute('position', new THREE.BufferAttribute(sl(pos, 4), 4)); G.setAttribute('uv2x', new THREE.BufferAttribute(sl(uv, 2), 2)); G.setAttribute('nrm', new THREE.BufferAttribute(sl(nrm, 4), 4, true)); G.setAttribute('lit', new THREE.BufferAttribute(sl(lit, 4), 4, true)); G.setAttribute('fl', new THREE.BufferAttribute(sl(fl, 4), 4, true));
+      G.setIndex(new THREE.BufferAttribute(c.vn < 65536 ? new Uint16Array(index.subarray(c.i, c.i + c.in)) : index.slice(c.i, c.i + c.in), 1));
+      const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = c.v; i < c.v + c.vn; i++) for (let k = 0; k < 3; k++) { const v = pos[i * 4 + k]; if (v < a[k]) a[k] = v; if (v > b[k]) b[k] = v; }
+      G.boundingBox = new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b)); G.boundingSphere = G.boundingBox.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(G, worldMat); m.scale.setScalar(1 / 256); m.updateMatrix(); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.userData.c = G.boundingSphere.center.clone().multiplyScalar(1 / 256); m.userData.r = G.boundingSphere.radius / 256; g.add(m);
+    }
+    for (const w of map.water) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w[2] - w[0], w[3] - w[1]).rotateX(-Math.PI / 2), waterMat); m.position.set((w[0] + w[2]) / 2, w[4], (w[1] + w[3]) / 2); m.userData = { c: m.position.clone(), r: 30 }; g.add(m); }
+    this.meta = map.meta; this.scene.add(g); U.uFog.value.setRGB(...map.meta.fog); U.uAmb.value.setRGB(...map.meta.ambient); this.scene.background = U.uFog.value;
+  }
+  clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => m.geometry && m.geometry.dispose()); this.group = null; }
+  /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */
+  update(dt, eye, q, flash) {
+    if (!this.group) return; this.t += dt; const far = (this.meta.far || 40) * (0.65 + 0.35 * q); U.uFogD.value = 1.75 / far; U.uTime.value = this.t;
+    for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < far;
+    for (let g = 0; g < 3; g++) {
+      const t = this.t * (1 + g * 0.13) + g * 37; let v = 1;
+      if (flash === 1) v = 0.72 + 0.2 * Math.sin(t * 0.8) + 0.08 * Math.sin(t * 1.7);            // slow swell, never a flash
+      else if (flash === 2) { const c = Math.floor(t * 0.45), r = frac(Math.sin(c * 91.7 + g * 13) * 4375.5); if (r > 0.45) { const k = Math.floor(t * 9), s = frac(Math.sin(k * 12.98 + g * 7) * 43758.5); v = s > 0.55 ? 1 : 0.12 + s * 0.4; } }
+      this.fl[g] += (v - this.fl[g]) * Math.min(1, dt * (flash === 2 ? 40 : 6));
+    }
+    U.uFlick.value.set(...this.fl);
+  }
+}
+const frac = (x) => x - Math.floor(x);

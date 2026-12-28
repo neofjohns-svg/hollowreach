@@ -1,0 +1,8 @@
+# Render blueprint: HTTPS + WebSockets out of the box, which WebXR needs.
+services:
+  - type: web
+    name: hollowreach
+    runtime: docker
+    plan: free # sleeps when idle and forgets progress on restart. To keep progress: plan: starter, and uncomment the disk.
+    healthCheckPath: /healthz
+    # disk: { name: data, mountPath: /data, sizeGB: 1 }
