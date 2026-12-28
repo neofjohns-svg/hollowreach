@@ -4,7 +4,7 @@ export const OPTIONS = {
   turn: { label: 'Turning', values: ['snap30', 'snap45', 'snap60', 'smooth', 'off'], names: ['Snap 30°', 'Snap 45°', 'Snap 60°', 'Smooth', 'Off'], tab: 'move' },
   jump: { label: 'Push strength', values: [0.95, 1.05, 1.15, 1.25], names: ['Gentle', 'Soft', 'Standard', 'Springy'], tab: 'move' },
   stance: { label: 'Body height', values: [0.46, 0.5, 0.55], names: ['Low', 'Standard', 'High'], tab: 'move' },
-  grip: { label: 'Grip to hold on', values: [false, true], names: ['Off', 'On'], tab: 'move' },
+  grip: { label: 'Side grip', values: [false, true], names: ['No sliding', 'No sliding, holds on'], tab: 'move' },
   vignette: { label: 'Comfort vignette', values: [0, 0.5, 1], names: ['Off', 'Light', 'Strong'], tab: 'move' },
   haptics: { label: 'Hand rumble', values: [0, 0.5, 1], names: ['Off', 'Light', 'Full'], tab: 'move' },
   horror: { label: 'Horror intensity', values: [0, 1, 2], names: ['Mild', 'Normal', 'Intense'], tab: 'horror' },

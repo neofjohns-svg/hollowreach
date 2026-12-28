@@ -59,7 +59,7 @@ export class Locomotor {
     this.rig = v3(); this.yaw = 0;
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
-    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, slow: 0, skim: false }));
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, slow: 0, skim: false, firm: false }));
     this.grounded = false; this.inWater = 0; this.sinceHand = 9; this.stand = 1; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
@@ -121,7 +121,7 @@ export class Locomotor {
     const t = hit.t, prim = hit.prim, n = set(h.normal, hit.nx, hit.ny, hit.nz);
     h.prim = prim;
     copy(out, start); madd(out, move, t);
-    const slip = h.skim ? 1 : prim.slip || this.p.slip;
+    const slip = h.skim ? 1 : h.firm ? this.p.slip : prim.slip || this.p.slip;
     const rem = copy(T.b, move); scale(rem, 1 - t);
     madd(rem, n, -dot(rem, n)); scale(rem, slip);
     const h2 = this.world.sphereCast(out, r, rem, this.mask);
@@ -200,6 +200,7 @@ export class Locomotor {
       const m = v3(t.x - h.pos.x, t.y - h.pos.y - 2 * GRAVITY * dt * dt, t.z - h.pos.z);
       const out = v3();
       const hit = this._handCast(h.pos, m, out, h);
+      h.firm = !!(input.grip && input.grip[i]); // side grip squeezed: this hand plants without sliding, but still lets go freely
       const grip = p.gripAssist && input.grip && input.grip[i];
       let held = !hit && h.was && grip;
       if (!hit && h.was && !held && !lifting) {   // still within the contact skin?
@@ -230,7 +231,7 @@ export class Locomotor {
         const ahead = gt > 1e-6 ? (gx * fx + gz * fz) / gt : 0, bring = gt > 1e-6 ? (local.x * gx + local.y * gy + local.z * gz) / gt / dt : 0;
         const back = floor && ahead > 0.3 && bring > 0.6 * s, turn = floor && ahead < -0.3 && drive < 0;
         if (back) h.slow = dt; else if (drive < 0.92 * gt) h.slow = led ? Math.max(dt, Math.min(h.slow, p.skim * 0.3)) : h.slow + dt; else h.slow = 0;
-        if (!grip && !falling && gt > p.skimSpeed && h.slow > 0 && h.slow < p.skim * (floor ? 1 : gy > 0.5 * gt ? 0.9 : 0.45) && !turn && !(gt < p.skimHold && -drive > gt * 0.7 && !back)) {
+        if (!h.firm && !falling && gt > p.skimSpeed && h.slow > 0 && h.slow < p.skim * (floor ? 1 : gy > 0.5 * gt ? 0.9 : 0.45) && !turn && !(gt < p.skimHold && -drive > gt * 0.7 && !back)) {
           const k = wasFree ? 0 : dt; // in flight the step above already moved the body
           h.skim = true; skimN = h.normal; set(h.off, h.normal.x * push + gx * k, h.normal.y * push + gy * k, h.normal.z * push + gz * k);
         }
@@ -242,7 +243,9 @@ export class Locomotor {
         }
       }
     }
-    if (n === 2) scale(mv, 0.5);
+    const [A, C] = this.hands, one = n === 2 && A.firm !== C.firm ? (A.firm ? A : C) : null;
+    if (one) copy(mv, one.off); else if (n === 2) scale(mv, 0.5); // a firm hand outranks a sliding one
+    if (one) { const o = one === A ? C : A; o.skim = true; skimN = null; }
     const ml = len(mv), mm = p.maxPush * s * dt; if (ml > mm) scale(mv, mm / ml);
     if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { // measure this push, not the flight before it: only the glide along the surface carries over
       const G = this.glide, gn = dot(G, touchN), k = skimN ? 1 : 0; this.fresh = false; this.hist.length = 0;
@@ -298,7 +301,7 @@ export class Locomotor {
       if (h.touching && p.gripAssist && input.grip && input.grip[i] && len(d) < 0.02) continue;
       const out = v3();
       if (!h.touching) h.skim = false;
-      else if (n === 2 && len(d) > 0.02 * s) h.skim = true; // two hands that disagree slide; they never store up a pull
+      else if (n === 2 && len(d) > (h.firm ? 0.1 : 0.02) * s) h.skim = true; // two hands that disagree slide; they never store up a pull
       const hit = this._handCast(h.pos, d, out, h);
       copy(h.pos, out);
       if (hit && !(launched && !n)) h.touching = true;

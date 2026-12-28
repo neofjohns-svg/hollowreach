@@ -41,6 +41,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | Hands | Push off anything solid to move. There is no walking stick |
 | Right stick | Turn (snap 30/45/60, smooth or off) |
 | X / Y | Menu / mute your microphone |
+| Side grip | Hold to plant that hand firmly: no sliding |
 | Trigger | Choose in menus |
 | A | The Hush: rush. Spectators: next player |
 

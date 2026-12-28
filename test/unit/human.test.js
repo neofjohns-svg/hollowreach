@@ -25,3 +25,28 @@ test('yanking up on a branch or a wall throws the player upwards, even letting g
     t.diagnostic(`${fps} fps, ${T} s pull: branch +${up[0].toFixed(1)} m, wall +${up[1].toFixed(1)} m, wall letting go late +${up[2].toFixed(1)} m`); assert.ok(Math.min(...up) > 1.3, String(up));
   }
 });
+
+// ---- side grip: that hand never slides, and never sticks
+/** Glide at v, put the left hand down and hold it still relative to the head for `sec`. Returns how far it slid. */
+function plant(v, grip, sec = 0.12, other = false) {
+  const s = new Sim(flat(), { start: v3(0, 0.75, 0) }), L = (y) => { s.hand(0, -0.25, y, -0.3); s.hand(1, 0.25, other ? y : -0.3, -0.3); }; s.input.grip = grip;
+  s.run(0.02, () => L(-0.35)); s.L.vel = v3(0, 0, -v); s.run(0.05, () => L(-0.5)); s.run(0.03, (u) => L(-0.5 - 0.22 * u)); let at = null, slid = 0, first = 0;
+  s.run(sec, () => { L(-0.72); const h = s.L.hands[0]; if (h.touching) { at ??= { ...h.pos }; slid = Math.hypot(h.pos.x - at.x, h.pos.z - at.z); } first = Math.max(first, s.L.hands[0].skim ? 1 : 0); }); return { slid, s };
+}
+test('side grip: the gripping hand does not slide; without it the hand still glides', (t) => {
+  for (const v of [2, 4, 6]) { const a = plant(v, [true, false]), b = plant(v, [false, false]), c = plant(v, [false, true]), d = plant(v, [true, false], 0.12, true);
+    t.diagnostic(`${v} m/s: gripping slides ${(a.slid * 100).toFixed(1)} cm, open hand ${(b.slid * 100).toFixed(0)} cm, other hand gripping ${(c.slid * 100).toFixed(0)} cm, open hand also down ${(d.slid * 100).toFixed(1)} cm`);
+    assert.ok(a.slid < 0.01 && d.slid < 0.01, `grip slid ${a.slid} ${d.slid}`); assert.ok(b.slid > v * 0.05 && c.slid > v * 0.05, 'open hands keep gliding'); }
+});
+test('side grip: squeezing part way through a slide stops it at once', () => {
+  const { s } = plant(5, [false, false], 0.06); s.input.grip = [true, false]; s.step(); const p = { ...s.L.hands[0].pos }; s.run(0.2, () => { s.hand(0, -0.25, -0.72, -0.3); s.hand(1, 0.25, -0.3, -0.3); });
+  assert.ok(Math.hypot(s.L.hands[0].pos.x - p.x, s.L.hands[0].pos.z - p.z) < 0.01);
+});
+test('side grip: never sticky. Lifting frees the hand, slams launch and running works with both grips held', (t) => {
+  const { s } = plant(3, [true, false], 0.2), p = { ...s.L.head }; s.run(0.1, (u) => { s.hand(0, -0.25, -0.72 + 0.25 * u, -0.3 - 0.3 * u); s.hand(1, 0.25, -0.3, -0.3); }); assert.ok(!s.L.hands[0].touching); assert.ok(Math.hypot(s.L.head.x - p.x, s.L.head.z - p.z) < 0.03, 'lifting does not drag the body');
+  for (const fps of FPS) {
+    const j = human(flat(), fps, v3(0, R, 0)); j.input.grip = [true, true]; go(j, 0.3, () => both(j, -0.1, -0.2)); j.peak = 0; go(j, 0.2, (u) => both(j, -0.1 - 0.7 * reach(u), -0.2)); go(j, 0.3, (u) => both(j, -0.8 + 0.5 * reach(u), -0.2)); go(j, 0.8, () => both(j, -0.3, -0.2));
+    const r = human(flat(), fps, v3(0, R, 0)); r.input.grip = [true, true]; const z = r.L.head.z; go(r, 4, () => { for (const i of [0, 1]) { const u = (r.t / 0.6 + i * 0.5) % 1; if (u < 0.42) arm(r, i, 0.75 - 1.5 * reach(u / 0.42), 0.6); else { const k = (u - 0.42) / 0.58; arm(r, i, -0.75 + 1.5 * reach(k), 0.6 - 0.32 * Math.sin(Math.PI * k)); } } }); const v = (z - r.L.head.z) / 4;
+    t.diagnostic(`${fps} fps, both grips held: slam +${(j.peak - R).toFixed(1)} m, run ${v.toFixed(1)} m/s`); assert.ok(j.peak - R > 0.6); assert.ok(v > 1.8, `v ${v}`);
+  }
+});
