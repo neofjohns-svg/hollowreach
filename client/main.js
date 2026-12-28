@@ -18,7 +18,7 @@ class App {
 
   async boot() {
     const st = (t, bad) => { $('status').textContent = t; $('status').classList.toggle('bad', !!bad); };
-    try { await Promise.all([loadTextures(this.renderer), ...ALL_MAPS.map(prefetch)]); for (const id of ALL_MAPS) { this.world(id); await new Promise((r) => setTimeout(r)); } await this.loadMap('gym'); const s = getMap('gym').spawns[0]; this.loco = new Locomotor(this.worlds.gym, { jumpMultiplier: settings.jump, gripAssist: settings.grip }); this.pending = { pos: s, yaw: s.yaw }; } catch (e) { console.error(e); st('The game could not load. Check your connection and reload the page.', true); return; }
+    try { await Promise.all([loadTextures(this.renderer), ...ALL_MAPS.map(prefetch)]); for (const id of ALL_MAPS) { this.world(id); await new Promise((r) => setTimeout(r)); } await this.loadMap('gym'); const s = getMap('gym').spawns[0]; this.loco = new Locomotor(this.worlds.gym, { jumpMultiplier: settings.jump, restHeight: settings.stance, gripAssist: settings.grip }); this.pending = { pos: s, yaw: s.yaw }; } catch (e) { console.error(e); st('The game could not load. Check your connection and reload the page.', true); return; }
     this.net.connect(); const b = $('enter'), ok = navigator.xr && (await navigator.xr.isSessionSupported('immersive-vr').catch(() => false));
     $('mic').onclick = async () => { await this.sound.start().catch((e) => console.error('Audio unavailable:', e)); await this.voice.enableMic(); const s = this.voice.state; $('mic').textContent = s === 'on' ? 'Voice chat is on' : 'Turn on voice chat'; $('mic').disabled = s === 'on'; if (s === 'denied') st('The browser blocked the microphone. Allow it in the site settings, then try again. You can still play and listen.', true); else if (s !== 'on') st('This browser cannot send voice. You can still play and listen.', true); };
     if (!ok) { b.textContent = 'Needs a VR headset'; st(!window.isSecureContext ? 'VR only works over a secure address. Open this page with https://.' : `Open ${location.host} in the browser on your Meta Quest to play.`, true); return; } b.disabled = false; b.textContent = 'Enter VR'; st('Ready. Put your headset on and press Enter VR.'); b.onclick = () => this.enter().catch((e) => st(`VR could not start: ${e.message}`, true)); this.say = st;
@@ -67,7 +67,7 @@ class App {
   openMenu(p) { const h = this.raw.head; if (h) this.ui.show(p, h.p, h.yaw); else { this.ui.page = p || this.ui.page; } }
   closeMenu() { this.ui.hide(); }
   uiTick(hand) { this.buzz(hand, 0.15, 12); }
-  changeSetting(k, d) { cycle(k, d); const L = this.loco.p; L.jumpMultiplier = settings.jump; L.gripAssist = settings.grip; this.ui.dirty = true; }
+  changeSetting(k, d) { cycle(k, d); const L = this.loco.p; L.jumpMultiplier = settings.jump; L.restHeight = settings.stance; L.gripAssist = settings.grip; this.ui.dirty = true; }
   startCalibration() { this.calib = { t: 0 }; this.closeMenu(); this.ui.toast('Stand or sit tall, arms out to the sides, squeeze both triggers', 9, '#ffb45c'); }
   finishCalibration() {
     const h = this.raw.head.p, [a, b] = this.raw.hands, span = Math.hypot(a.p.x - b.p.x, a.p.z - b.p.z); settings.eye = clamp(h.y, 0.6, 2.2); settings.scale = span > 0.95 ? clamp(1.45 / span, 0.85, 1.35) : 1; // everyone ends up with a similar reach in the game
@@ -135,7 +135,7 @@ class App {
     // objectives
     const O = this.obj, M = this.map, tt = U.uTime.value, pulse = 0.75 + 0.25 * Math.sin(tt * 3); if (O) {
       for (const r of O.relays) { const P = M.relays[r.i], done = r.p >= 1; this.avatars.object('orb', { x: P.x, y: P.y + (done ? 0.12 + Math.sin(tt * 2) * 0.03 : 0), z: P.z }, tt, 1 + r.p * 0.5, done ? [0.35, 0.9, 1] : [1, 0.35 + 0.5 * r.p, 0.1 + 0.8 * r.p], done ? 1.4 : (0.35 + r.p) * pulse); if (!done && r.p > (this['rp' + r.i] || 0)) this.sound.play('hiss', P, { vol: 0.5, ref: 3, rate: 0.7 + r.p }); this['rp' + r.i] = r.p; }
-      for (const c of O.cells) if (c.s === 'home' || c.s === 'drop') this.avatars.object('cell', { x: c.pos.x, y: c.pos.y + Math.sin(tt * 2) * 0.05, z: c.pos.z }, tt, 1, [1, 0.5, 0.15], 1.2 * pulse); else if (c.s === 'carry' && c.by === R?.you) this.avatars.object('cell', V({ x: 0.22, y: -0.5, z: -0.12 }).applyAxisAngle(UP, self.yaw).add(self.head.p), 0, 0.8, [1, 0.5, 0.15], 1.4);
+      for (const c of O.cells) if (c.s === 'home' || c.s === 'drop') this.avatars.object('cell', { x: c.pos.x, y: c.pos.y + Math.sin(tt * 2) * 0.05, z: c.pos.z }, tt, 1, [1, 0.5, 0.15], 1.2 * pulse); else if (c.s === 'carry' && c.by === R?.you) this.avatars.object('cell', V({ x: 0.22, y: -0.38, z: -0.12 }).applyAxisAngle(UP, self.yaw).add(self.head.p), 0, 0.8, [1, 0.5, 0.15], 1.4);
       M.exits.forEach((e, i) => { const op = O.open === i; if (op || O.open < 0) this.avatars.object('gate', { x: e.x, y: e.y - 1, z: e.z }, e.axis === 'x' ? 0 : Math.PI / 2, op ? [1, 1, 1] : [1, 0.08, 1], op ? [0.3, 1, 0.55] : [1, 0.45, 0.12], op ? 1.2 * pulse : 0.7); }); if (O.open >= 0 && (this.siren = (this.siren ?? 0) - dt) <= 0) { this.siren = 6; this.sound.play('gate', M.exits[O.open], { vol: 0.8, ref: 14, hrtf: true }); }
     }
     M.doors.forEach((d, i) => this.avatars.object('slab', { x: d.x, y: d.y + d.h / 2 + this.doorK[i] * (d.h - 0.15), z: d.z }, d.axis === 'x' ? 0 : Math.PI / 2, [d.w, d.h, 0.2])); this.avatars.flush(); this.sparks.update(dt);

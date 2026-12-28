@@ -1,6 +1,6 @@
 // The movement validator must never punish honest play, however frantic, on any map, under network jitter.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { Sim, armRun, jump } from '../sim.js'; import { MoveValidator } from '../../server/validate.js'; import { getMap, staticWorld, MAP_IDS } from '../../shared/maps/index.js'; import { Nav } from '../../shared/nav.js'; import { MASK_MONSTER } from '../../shared/collision.js'; import { ROLES, RULES } from '../../shared/rules.js'; import { rng } from '../../shared/math.js';
-import { encodePose, decodePose } from '../../shared/protocol.js'; const q = { x: 0, y: 0, z: 0, w: 1 };
+import { box, cyl, flat } from '../sim.js'; import { encodePose, decodePose } from '../../shared/protocol.js'; const q = { x: 0, y: 0, z: 0, w: 1 };
 for (const role of ['runner', 'monster']) for (const id of MAP_IDS) test(`${role} on ${id}: honest physics is accepted`, (t) => {
   const w = staticWorld(id), r = rng(role.length * 7 + id.length), nav = new Nav(w), { order } = nav.flood(getMap(id).spawns[0]), bad = {}; let n = 0, top = 0;
   for (let k = 0; k < 40; k++) {
@@ -20,4 +20,9 @@ test('a network stall followed by a burst of poses is not punished', () => {
 test('sustained speeding and teleporting are still caught', () => {
   const mk = () => { const v = new MoveValidator('gym', 'runner'); v.w = { inBounds: () => true, distance: () => 1, sphereCast: () => null }; v.reset({ x: 0, y: 1, z: 0 }, 0); return v; }, at = (x) => ({ head: { p: { x, y: 1, z: 0 }, q }, hands: [{ p: { x, y: 0.6, z: 0 }, q }, { p: { x, y: 0.6, z: 0 }, q }] });
   let v = mk(), hit = 0; for (let t = 33, x = 0; t < 4000; t += 33) if (v.check(at((x += 13 * 0.033)), t) === 'speed') { hit = t; break; } assert.ok(hit && hit < 2500, `speeding noticed at ${hit}`); v = mk(); for (let t = 33; t < 3000; t += 33) v.check(at(0), t); assert.equal(v.check(at(7), 3000), 'speed', 'teleport after standing still');
+});
+test('swinging round a rope is accepted; passing through a wall, even a thin one, is not', () => {
+  const go = (...prims) => { const v = new MoveValidator('gym', 'runner'); v.w = flat(...prims); v.reset({ x: -0.4, y: 1, z: 0 }, 0); return v.check({ head: { p: { x: 0.4, y: 1, z: 0 }, q }, hands: [{ p: { x: 0.4, y: 0.6, z: 0 }, q }, { p: { x: 0.4, y: 0.6, z: 0 }, q }] }, 100); };
+  assert.equal(go(cyl(0, 2, 0, 0.035, 2)), null); assert.equal(go(box(0, 2, 0, 0.05, 2, 0.05)), null);
+  assert.equal(go(box(0, 2, 0, 0.02, 2, 2)), 'clip'); assert.equal(go(cyl(0, 2, 0, 0.035, 2), box(0.1, 2, 0, 0.02, 2, 2)), 'clip', 'a wall behind a rope still counts');
 });

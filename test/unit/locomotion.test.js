@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import { Sim, armRun, jump, flat, box, cyl, B } from '../sim.js';
 import { v3, rng, eulerMat, dist } from '../../shared/math.js';
 import { CollisionWorld } from '../../shared/collision.js';
+import { DEFAULTS } from '../../shared/locomotion.js';
+const REST = DEFAULTS.restHeight;
 
 const quiet = (s) => { s.hand(0, -0.25, -0.35, -0.2); s.hand(1, 0.25, -0.35, -0.2); };
 const log = (t, m) => t.diagnostic(m);
 
 test('stands still at rest height without drifting', () => {
   const s = new Sim(flat()); s.run(5, () => quiet(s));
-  assert.ok(Math.abs(s.L.head.y - 0.8) < 0.01, `y=${s.L.head.y}`);
+  assert.ok(Math.abs(s.L.head.y - REST) < 0.01, `y=${s.L.head.y}`);
   assert.ok(Math.hypot(s.L.head.x, s.L.head.z) < 1e-6);
 });
 
@@ -35,10 +37,24 @@ test('pushing back propels forward; arm running is fast', (t) => {
   assert.ok(Math.abs(s.L.head.x) < 0.6, `drift ${s.L.head.x}`);
 });
 
+test('running keeps the body off the floor, whether strokes are shallow or deep', (t) => {
+  for (const dig of [0.64, 0.7, 0.76, 0.82]) for (const stance of [0.5, 0.6]) {
+    const s = new Sim(flat(), { opts: { restHeight: stance } }); armRun(s, 1, { dig }); const z = s.L.head.z; let down = 0, n = 0;
+    const step = s.step.bind(s); s.step = () => { step(); n++; down += s.L.grounded; }; armRun(s, 4, { dig });
+    const v = (z - s.L.head.z) / 4; log(t, `stance ${stance} stroke ${dig}: ${(100 * down / n).toFixed(0)}% on the floor, ${v.toFixed(2)} m/s`);
+    assert.ok(down / n < 0.02 && v > 2.2, `dig ${dig}: down ${down / n} v ${v}`);
+  }
+});
+
+test('a glide between pushes keeps its speed, then the body slides to a stop', () => {
+  const s = new Sim(flat(), { start: v3(0, REST, 0) }); s.run(0.3, () => quiet(s)); s.L.vel = v3(0, 0, -3); s.L.sinceHand = 0;
+  s.run(0.25, () => quiet(s)); assert.ok(s.L.vel.z < -2.95, `v ${s.L.vel.z}`); s.run(1, () => quiet(s)); assert.ok(Math.abs(s.L.vel.z) < 0.01);
+});
+
 test('two-handed push jumps', (t) => {
   const s = new Sim(flat()); jump(s); s.run(1.2, () => quiet(s));
-  log(t, `jump peak +${(s.peak - 0.8).toFixed(2)} m`);
-  assert.ok(s.peak - 0.8 > 0.5 && s.peak - 0.8 < 2.8, `peak ${s.peak}`);
+  log(t, `jump peak +${(s.peak - REST).toFixed(2)} m`);
+  assert.ok(s.peak - REST > 0.5 && s.peak - REST < 2.8, `peak ${s.peak}`);
 });
 
 test('momentum survives release and is ballistic', () => {
@@ -52,7 +68,7 @@ test('behaves the same at 60, 72, 90 and 120 Hz', (t) => {
   const run = [], jmp = [];
   for (const hz of [60, 72, 90, 120]) {
     const a = new Sim(flat(), { hz }); armRun(a, 4); run.push(-a.L.head.z / 4);
-    const b = new Sim(flat(), { hz }); jump(b); b.run(1, () => quiet(b)); jmp.push(b.peak - 0.8);
+    const b = new Sim(flat(), { hz }); jump(b); b.run(1, () => quiet(b)); jmp.push(b.peak - REST);
   }
   log(t, `run m/s ${run.map((x) => x.toFixed(2))}  jump m ${jmp.map((x) => x.toFixed(2))}`);
   assert.ok(Math.max(...run) / Math.min(...run) < 1.2, 'run ' + run);
@@ -71,9 +87,9 @@ export function climb(s, sec, wallZ) {
   });
 }
 test('climbs a sheer wall hand over hand', (t) => {
-  const s = new Sim(flat(box(0, 10, -1.5, 5, 10, 1)), { start: v3(0, 0.8, -0.25) });
+  const s = new Sim(flat(box(0, 10, -1.5, 5, 10, 1)), { start: v3(0, REST, -0.25) });
   climb(s, 5, -0.5);
-  log(t, `climbed ${(s.L.head.y - 0.8).toFixed(2)} m in 5 s`);
+  log(t, `climbed ${(s.L.head.y - REST).toFixed(2)} m in 5 s`);
   assert.ok(s.L.head.y > 3, `y=${s.L.head.y}`);
   assert.ok(s.pen < 0.004, `pen ${s.pen}`);
 });
@@ -83,7 +99,7 @@ test('one hand pressed on a wall holds the player up; letting go falls', () => {
   s.run(2, () => { quiet(s); s.hand(0, -0.2, 0.1, -0.35); });
   assert.ok(s.L.head.y > 4.5, `held y=${s.L.head.y}`);
   s.run(1.5, () => { s.hand(0, -0.2, -0.3, 0); s.hand(1, 0.2, -0.3, 0); });
-  assert.ok(s.L.head.y < 0.85);
+  assert.ok(s.L.head.y < REST + 0.05);
 });
 
 test('wall jump: pushing off a wall mid-air launches away from it', () => {
@@ -106,10 +122,10 @@ test('swings around a pole: hooking the far side redirects the body around it', 
 });
 
 test('a hand lifts cleanly off a surface (skin is not glue)', () => {
-  const s = new Sim(flat(), { start: v3(0, 0.8, 0) });
-  s.run(0.3, () => { quiet(s); s.hand(0, -0.25, -0.76, 0); }); assert.ok(s.L.hands[0].touching);
+  const s = new Sim(flat(), { start: v3(0, REST, 0) });
+  s.run(0.3, () => { quiet(s); s.hand(0, -0.25, 0.04 - REST, 0); }); assert.ok(s.L.hands[0].touching);
   const p = { ...s.L.head };
-  s.run(0.1, (u) => s.hand(0, -0.25, -0.75 + 0.2 * u, 0)); assert.ok(!s.L.hands[0].touching);
+  s.run(0.1, (u) => s.hand(0, -0.25, 0.05 - REST + 0.2 * u, 0)); assert.ok(!s.L.hands[0].touching);
   assert.ok(dist(p, s.L.head) < 0.03);
 });
 
@@ -140,17 +156,17 @@ test('extreme velocity cannot tunnel through a 5 cm sheet', () => {
 });
 
 test('snap turn never drags the body or puts hands through walls', () => {
-  const s = new Sim(flat(box(0, 5, -1.5, 5, 5, 1)), { start: v3(0, 0.8, -0.25) });
+  const s = new Sim(flat(box(0, 5, -1.5, 5, 5, 1)), { start: v3(0, REST, -0.25) });
   s.run(0.3, () => quiet(s)); const p = { ...s.L.head };
   for (let k = 0; k < 24; k++) { s.L.turn(Math.PI / 6, s.input); s.run(0.05); }
   assert.ok(dist(p, s.L.head) < 0.05, `moved ${dist(p, s.L.head)}`); assert.ok(s.pen < 0.004);
 });
 
 test('physically ducking lowers the body, enabling low gaps', () => {
-  const s = new Sim(flat()); s.input.crouch = 0.5; s.run(1, () => quiet(s));
-  assert.ok(s.L.head.y < 0.8 + 0.01);
-  s.L.teleport(v3(0, 0.4, 0), 0, s.input); s.run(1, () => quiet(s));
-  assert.ok(Math.abs(s.L.head.y - 0.4) < 0.02, `y=${s.L.head.y}`);
+  const s = new Sim(flat()); s.input.crouch = 0.5; const tuck = () => { s.hand(0, -0.25, -0.1, -0.2); s.hand(1, 0.25, -0.1, -0.2); }; s.run(1, tuck);
+  assert.ok(s.L.head.y < REST + 0.01);
+  s.L.teleport(v3(0, 0.4, 0), 0, s.input); s.run(1, tuck);
+  assert.ok(Math.abs(s.L.head.y - REST / 2) < 0.02, `y=${s.L.head.y}`);
 });
 
 test('swimming strokes propel the player and water floats them', () => {

@@ -10,8 +10,8 @@ export const RULES = {
 };
 /** Role movement profile. Monster: bigger, longer reach, slightly faster, but cannot use wards. */
 export const ROLES = {
-  runner: { size: 1, boost: 1, eye: 0.8 },
-  monster: { size: 1.3, boost: 1.04, eye: 1.04 },
+  runner: { size: 1, boost: 1 },
+  monster: { size: 1.3, boost: 1.04 },
 };
 export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));
 export const cellsNeeded = (runners) => Math.min(3, 1 + Math.floor(runners / 3));

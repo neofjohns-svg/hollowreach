@@ -126,7 +126,7 @@ export class CollisionWorld {
   }
 
   /** Swept sphere from p along d (full displacement). Returns shared hit record or null. t is 0..1. */
-  sphereCast(p, r, d, mask = MASK_ALL) {
+  sphereCast(p, r, d, mask = MASK_ALL, skip = null) {
     const L = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (L < 1e-9) return null;
     const ux = d.x / L, uy = d.y / L, uz = d.z / L;
@@ -138,6 +138,7 @@ export class CollisionWorld {
     const h = this.hit;
     for (let i = 0; i < c.length; i++) {
       const q = c[i];
+      if (skip && skip(q)) continue;
       let t = 0;
       for (let k = 0; k < 24; k++) {
         const f = primDist(q, p.x + ux * t, p.y + uy * t, p.z + uz * t) - r;

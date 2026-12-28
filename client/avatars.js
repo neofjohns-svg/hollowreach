@@ -33,7 +33,7 @@ class Batch {
   put(m, t = W, f = W, k = 1) { if (this.n >= this.max) return; const i = this.n++; this.mesh.setMatrixAt(i, m); this.tint.setXYZ(i, t[0], t[1], t[2]); this.flame.setXYZW(i, f[0], f[1], f[2], k); }
   end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) { this.mesh.instanceMatrix.needsUpdate = this.tint.needsUpdate = this.flame.needsUpdate = true; } this.n = 0; }
 }
-const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3();
+const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(1, 0, 0), HUNCH = new THREE.Quaternion(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3();
 
 export class Avatars {
   constructor(scene) { this.b = {}; for (const k of [...Object.keys(GEO), 'handL', 'mhandL']) this.b[k] = new Batch(scene, k, /arm/.test(k) ? 48 : /hand/.test(k) ? 24 : 12); }
@@ -45,7 +45,7 @@ export class Avatars {
   /** p = { head:{p,q}, hands:[{p,q}], monster, look, yaw, self, ghost, dim, scale } */
   draw(p) {
     const s = p.monster ? 1.3 : 1, tint = p.ghost ? [0.45, 0.6, 0.7] : BODIES[p.look?.body]?.c || BODIES.moss.c, fl = p.monster ? [1, 0.12, 0.05] : p.ghost ? [0.4, 0.6, 0.7] : FLAMES[p.look?.flame]?.c || FLAMES.ember.c, k = p.monster ? p.glow ?? 0.7 : p.ghost ? 0.5 : 1.5, pre = p.monster ? 'm' : '';
-    if (!p.self) { m4.compose(p.head.p, p.head.q, sc.setScalar(s)); this.b[pre + 'head'].put(m4, tint, fl, k); if (!p.monster && HATS[p.look?.hat] && this.b[p.look.hat]) this.b[p.look.hat].put(m4, tint, fl, k); q.setFromAxisAngle(up, p.yaw); a.set(0, -0.13 * s, 0.03).applyAxisAngle(up, p.yaw).add(p.head.p); m4.compose(a, q, sc.setScalar(s)); this.b[pre + 'body'].put(m4, tint, fl, k); }
+    if (!p.self) { m4.compose(p.head.p, p.head.q, sc.setScalar(s)); this.b[pre + 'head'].put(m4, tint, fl, k); if (!p.monster && HATS[p.look?.hat] && this.b[p.look.hat]) this.b[p.look.hat].put(m4, tint, fl, k); q.setFromAxisAngle(up, p.yaw).multiply(HUNCH.setFromAxisAngle(right, p.monster ? -0.87 : -0.26)); a.set(0, -0.11 * s, 0.03).applyAxisAngle(up, p.yaw).add(p.head.p); m4.compose(a, q, sc.set(s, s * 0.75, s)); /* hunched and short, so it hangs clear of the floor */ this.b[pre + 'body'].put(m4, tint, fl, k); }
     for (let i = 0; i < 2; i++) { const h = p.hands[i]; m4.compose(h.p, h.q, sc.setScalar(s)); this.b[pre + (i ? 'hand' : 'handL')].put(m4, tint, fl, k); this.arm(p.monster, i ? 1 : -1, p.yaw, p.head.p, h.p, s, tint, fl); }
   }
   object(kind, pos, yaw = 0, scale = 1, flame = W, k = 1) { q.setFromAxisAngle(up, yaw); Array.isArray(scale) ? sc.set(...scale) : sc.setScalar(scale); m4.compose(a.set(pos.x, pos.y, pos.z), q, sc); this.b[kind].put(m4, W, flame, k); }

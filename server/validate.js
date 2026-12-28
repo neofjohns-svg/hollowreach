@@ -2,10 +2,13 @@
 // of latency to every push), so the server checks each pose against what physics permits.
 import { staticWorld } from '../shared/maps/index.js';
 import { doorPrim } from '../shared/mapkit.js';
-import { CollisionWorld, MASK_MONSTER, MASK_RUNNER } from '../shared/collision.js';
+import { CollisionWorld, MASK_MONSTER, MASK_RUNNER, BOX, CYL } from '../shared/collision.js';
 import { DEFAULTS } from '../shared/locomotion.js';
 import { ROLES, RULES } from '../shared/rules.js';
 import { dist, finite3, clone } from '../shared/math.js';
+
+/** Poles, ropes and rails: a fast swing goes round them between two poses, so the straight line may cross one. */
+export const isRod = (q) => q.t === CYL ? q.r < 0.25 : q.t === BOX && [q.hx, q.hy, q.hz].sort((a, b) => a - b)[1] < 0.2;
 
 export class MoveValidator {
   constructor(mapId, role) {
@@ -33,7 +36,7 @@ export class MoveValidator {
     if (this.budget < -0.12) { this.budget = 0; return 'speed'; }
     // 2. head may not be in, or have passed through, solid matter
     if (this.w.distance(h, 0.5, this.mask) < DEFAULTS.headRadius * s * 0.45) return 'inside';
-    const d = { x: dx, y: dy, z: dz }, hit = this.w.sphereCast(this.pos, 0.02, d, this.mask); if (hit && hit.t < 0.97) return 'clip';
+    const d = { x: dx, y: dy, z: dz }, hit = this.w.sphereCast(this.pos, 0.02, d, this.mask, isRod); if (hit && hit.t < 0.97) return 'clip';
     if (doorBlocked && doorBlocked(this.pos, h)) return 'door';
     // 3. arms
     for (const k of body.hands) if (dist(k.p, h) > DEFAULTS.maxArm * s + 0.25) return 'reach';

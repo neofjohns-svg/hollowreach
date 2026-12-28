@@ -11,7 +11,8 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Running, jumping, climbing and wall bounces feel good in the empty lobby (`jumpMultiplier`, `maxJumpSpeed`, `historyTime`)
 - [ ] The virtual palm lines up with your real palm (the 0.045 m offset in `readTracking`, `client/main.js`)
 - [ ] Hands hold and let go when you expect (`skin`, `gripAssist`)
-- [ ] Standing height feels right (`restHeight`); try it seated, and with a child's and a tall adult's reach
+- [ ] Only your hands touch the floor while running; the body never drags (Settings > Body height, or `restHeight`)
+- [ ] Standing height feels right; try it seated, and with a child's and a tall adult's reach
 - [ ] Fast swings near the headset's tracking limits do not cause jumps
 
 **Comfort**

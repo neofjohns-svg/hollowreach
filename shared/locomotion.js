@@ -26,9 +26,11 @@ export const DEFAULTS = {
   headRadius: 0.19,
   chestRadius: 0.15,
   chestDrop: 0.26,
-  restHeight: 0.8,         // eye height above ground when nothing is pushing
+  restHeight: 0.6,         // eye height above ground when nothing is pushing. Must stay below a relaxed
+                           // arm's reach (~0.65 m), or the body carries the weight and drags
   slip: 0.001,             // fraction of tangential motion a planted hand slides
-  bodyFriction: 5.5,       // m/s^2 while sliding on the ground without hands
+  bodyFriction: 5.5,       // m/s^2 while sliding on the ground without hands...
+  coast: 0.3,              // ...once this many seconds have passed since the last push
   terminal: 24,
   gripAssist: false,       // optional: holding grip keeps an anchor latched
 };
@@ -47,7 +49,7 @@ export class Locomotor {
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
     this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0 }));
-    this.grounded = false; this.inWater = 0;
+    this.grounded = false; this.inWater = 0; this.sinceHand = 9;
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
     this.resets = 0;
@@ -207,6 +209,7 @@ export class Locomotor {
     }
     if (n === 2) scale(mv, 0.5);
     if (n) set(this.vel, 0, 0, 0);
+    this.sinceHand = n ? 0 : this.sinceHand + dt;
 
     // 3. move the body (velocity + hands + the player physically moving their head)
     const startY = this.head.y;
@@ -228,7 +231,7 @@ export class Locomotor {
         lift = Math.min(comp - cancel, 3.2 * s * dt);
         if (wasFree && fallSpeed > 1.2) this.events.push({ type: 'land', speed: fallSpeed, prim: col.prim, pos: { ...this.head } });
         if (this.vel.y < 0) this.vel.y = 0;
-        if (!n) {
+        if (!n && this.sinceHand > p.coast) {
           const vh = Math.hypot(this.vel.x, this.vel.z), f = p.bodyFriction * (col.prim.slip ? 0.2 : 1) * (1 - this.inWater) * dt;
           const k = vh > f ? 1 - f / vh : 0; this.vel.x *= k; this.vel.z *= k;
         }
@@ -259,6 +262,7 @@ export class Locomotor {
         // Anchor left far behind: free the hand if there is a clear line from the head.
         if (!w.sphereCast(this.head, p.handRadius * s, sub(t, this.head, d), this.mask)) { copy(h.pos, t); h.touching = false; }
       }
+      if (len(sub(h.pos, this.head, d)) > (p.maxArm + 0.1) * s) { this._placeHand(i); h.touching = false; } // caught behind something: arms do not stretch
       copy(h.prevLocal, input.hands[i]);
     }
 
