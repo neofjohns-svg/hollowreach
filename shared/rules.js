@@ -6,13 +6,13 @@ export const RULES = {
   countdown: 8, headStart: 14, roundTime: 480, results: 14, graceDisconnect: 30,
   relayTime: 5, relayReach: 0.42, cellReach: 0.55, deliverReach: 1.9, extractReach: 1.9, extractTime: 2,
   // the Hush: grab with one hand, take the head off with the other
-  grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
+  grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
 };
-/** Role movement profile. The monster is twice the size, with twice the reach. `pace` caps how fast those arms can carry it, so it stays outrunnable. */
+/** Role movement profile. The monster is twice the size, with twice the reach. `pace` caps how fast those arms can carry it, so that a runner still has a chance. */
 export const ROLES = {
   runner: { size: 1, boost: 1 },
-  monster: { size: 2, boost: 1.04, pace: 4.6 },
+  monster: { size: 2, boost: 1.04, pace: 6.0 },
 };
 export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));
 export const cellsNeeded = (runners) => Math.min(3, 1 + Math.floor(runners / 3));

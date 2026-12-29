@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { RULES as R, relaysNeeded, cellsNeeded, heldHead } from '../shared/rules.js';
 import { MAP_IDS, getMap } from '../shared/maps/index.js';
-import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, SNAP_HZ } from '../shared/protocol.js';
+import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
 import { Dummies } from './dummies.js';
@@ -84,7 +84,7 @@ export class Room {
         if (this.public || m.slot !== this.host || !['lobby', 'explore'].includes(this.phase)) return this.send(m, { t: 'err', m: 'Only the host of a private room can do that' });
         if (d.map === 'gym') { this.toLobby(); break; }
         if (!MAP_IDS.includes(d.map)) break; const beast = d.role === 'monster';
-        this.phase = 'explore'; this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; this.spawn(q, s[i % s.length]); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
+        this.phase = 'explore'; this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
       case 'grab': this.tryGrab(m, d); break;
       case 'rip': this.tryRip(m); break;
       case 'drop': if (m.holding) this._letGo(m, d.vel); break;
@@ -118,7 +118,7 @@ export class Room {
     if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 4.5) { // still locked in the lair
       m.epoch = (m.epoch + 1) & 255; m.v.reset(m.lair, now); this.send(m, { t: 'correct', pos: m.lair, epoch: m.epoch, why: 'lair' }); return;
     }
-    m.body = p.body; m.flags = p.flags & CLIENT_FLAGS; m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
+    m.body = p.body; m.flags = p.flags & (m.holding ? CLIENT_FLAGS | F_TEAR : CLIENT_FLAGS); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
   }
   onVoice(m, data) {
     if (m.gagged || !m.body) return; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1);

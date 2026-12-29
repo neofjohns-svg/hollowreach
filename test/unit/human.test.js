@@ -41,8 +41,8 @@ test('a hand carrying someone does not walk, the other still does', () => {
   s.run(0.1, () => { s.hand(0, -0.2, -0.2, 0); s.hand(1, 0.2, -0.6, -0.3); }); s.run(0.3, (u) => { s.hand(0, -0.2, -0.2, 0); s.hand(1, 0.2, -0.6, -0.3 + 0.6 * u); }); assert.ok(z - s.L.head.z > 0.4);
 });
 
-test('the double-size monster is a threat but can be outrun by fast arms', (t) => {
+test('the double-size monster is faster than a runner with the same arm motion, within its cap', (t) => {
   const go2 = (role, P) => { const Z = ROLES[role], s = new Sim(flat(), { start: v3(0, R * Z.size, 0) }), up = s.L.update.bind(s.L), k = (p) => ({ x: p.x * Z.size, y: p.y * Z.size, z: p.z * Z.size }); s.n = () => 0; s.L.size = Z.size; s.L.boost = Z.boost; s.L.pace = Z.pace || 0; s.L.update = (dt, i) => up(dt, { ...i, head: k(i.head), hands: i.hands.map(k) }); s.L.teleport(v3(0, R * Z.size, 0), 0, { ...s.input, head: k(s.input.head), hands: s.input.hands.map(k) });
     const f = () => { for (const i of [0, 1]) { const u = (s.t / P + i * 0.5) % 1; if (u < 0.42) arm(s, i, 0.75 - 1.5 * reach(u / 0.42), 0.6); else { const q = (u - 0.42) / 0.58; arm(s, i, -0.75 + 1.5 * reach(q), 0.6 - 0.3 * Math.sin(Math.PI * q)); } } }; s.run(1, f); const z = s.L.head.z; s.run(4, f); return (z - s.L.head.z) / 4; };
-  const v = [0.8, 0.6, 0.45].map((P) => [go2('runner', P), go2('monster', P)]); t.diagnostic(`same arm motion, runner / monster m/s: ${v.map((q) => q.map((x) => x.toFixed(1)).join(' / ')).join(', ')}`); assert.ok(v[0][1] > v[0][0], 'faster than a slow runner'); assert.ok(v[2][0] > v[2][1], 'slower than a fast one'); assert.ok(v.every((q) => q[1] < 6));
+  const v = [0.8, 0.6, 0.45].map((P) => [go2('runner', P), go2('monster', P)]); t.diagnostic(`same arm motion, runner / monster m/s: ${v.map((q) => q.map((x) => x.toFixed(1)).join(' / ')).join(', ')}`); assert.ok(v[0][1] > v[0][0], 'faster than a slow runner'); assert.ok(v.every((q) => q[1] > q[0] && q[1] < 7.2), String(v));
 });
