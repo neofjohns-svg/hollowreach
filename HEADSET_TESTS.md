@@ -10,6 +10,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Fingers: trigger, grip and X / A each close their own at once, a fist looks like a fist from every side, and none of it gets in the way of running
 - [ ] The left menu button opens and closes the menu on Quest 2 and Quest 3, without the browser reacting to it as well, and so does clicking the left stick
 - [ ] Own arms end softly above the elbow, with no shoulder in the corner of the eye, whichever way you look or reach
+- [ ] Latchjaw, Deadfall and Choir: smooth at 72 Hz with one close up, their own hands do not get in the way of seeing, and they are frightening from two metres away
 - [ ] Monster skins: all eight are easy to tell apart in a dark map, and the eyes of each can be seen coming
 - [ ] Torn in half and let go: crawling on two arms with no lower half still feels right, and what trails behind does not get in your own view
 - [ ] One arm: crawling, climbing and jumping with only the left or only the right feels natural, never throws you backwards; the pounding red edge is tense, not sickening; the countdown is easy to read on either wrist

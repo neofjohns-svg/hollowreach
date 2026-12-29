@@ -39,7 +39,7 @@ export const FLAMES = {
   ember: { name: 'Ember', price: 0, level: 1, c: [1, 0.62, 0.25] }, mint: { name: 'Mint', price: 150, level: 2, c: [0.4, 1, 0.7] }, sky: { name: 'Sky', price: 150, level: 2, c: [0.4, 0.75, 1] },
   rose: { name: 'Rose', price: 300, level: 4, c: [1, 0.4, 0.6] }, violet: { name: 'Violet', price: 450, level: 6, c: [0.7, 0.45, 1] }, moon: { name: 'Moonlight', price: 800, level: 9, c: [0.9, 0.95, 1] },
 };
-/** The Hush's skins. Not for sale: each comes with a monster level, and those come with kills. hide: colour laid over its own; mark: blotches, if any; bone; eye; vein: how brightly its veins burn; wet. Ids are stored in profiles, so they never change. */
+/** The Hush's skins. Not for sale: each comes with a monster level, and those come with kills. body: one of its other bodies (BEASTS), if not its own; hide: colour laid over its own; mark: blotches, if any; bone; eye; vein: how brightly its veins burn; wet. Ids are stored in profiles, so they never change. */
 export const HUSHES = {
   hush: { name: 'The Hush', level: 1, hide: [1, 1, 1], mark: [0, 0, 0], bone: [1, 1, 1], eye: [1, 0.12, 0.05], vein: 0, wet: 1 },
   drowned: { name: 'Drowned', level: 2, hide: [1.1, 3.6, 4.2], mark: [0.012, 0.075, 0.07], bone: [0.6, 0.95, 0.9], eye: [0.12, 0.85, 1], vein: 0, wet: 2.4 },
@@ -48,6 +48,9 @@ export const HUSHES = {
   flayed: { name: 'Flayed', level: 5, hide: [10, 1.5, 1.3], mark: [0.34, 0.2, 0.14], bone: [1.25, 1.1, 0.95], eye: [1, 0.72, 0.2], vein: 0, wet: 3 },
   cinder: { name: 'Cinder', level: 6, hide: [0.45, 0.4, 0.4], mark: [0, 0, 0], bone: [0.22, 0.17, 0.16], eye: [1, 0.36, 0.04], vein: 1, wet: 0.5 },
   nightmare: { name: 'Nightmare', level: 7, hide: [0.8, 0.45, 2.6], mark: [0.02, 0.004, 0.05], bone: [0.4, 0.3, 0.75], eye: [0.62, 0.14, 1], vein: 0.9, wet: 1.4 },
+  latchjaw: { name: 'Latchjaw', body: 'latchjaw', level: 4, hide: [1, 1, 1], mark: [0, 0, 0], bone: [1, 1, 1], eye: [1, 0.36, 0.1], vein: 0.16, wet: 1.5 },
+  deadfall: { name: 'Deadfall', body: 'deadfall', level: 6, hide: [1, 1, 1], mark: [0, 0, 0], bone: [1, 1, 1], eye: [0.72, 0.95, 1], vein: 0, wet: 1 },
+  choir: { name: 'Choir', body: 'choir', level: 8, hide: [1, 1, 1], mark: [0, 0, 0], bone: [1, 1, 1], eye: [1, 0.2, 0.06], vein: 0.22, wet: 2 },
   king: { name: 'The Old King', level: 8, hide: [0.7, 0.55, 0.4], mark: [0.16, 0.095, 0.018], bone: [1.7, 1.1, 0.24], eye: [1, 0.86, 0.5], vein: 0.5, wet: 1.6 },
 };
 export const hushOf = (look) => HUSHES[look?.hush] || HUSHES.hush;

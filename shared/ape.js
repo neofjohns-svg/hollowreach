@@ -18,3 +18,16 @@ export const HAND = { first: 16, digits: [
 
 /** The Hush, at a gorilla's scale: it is drawn twice this size. Longer arms, and elbows that stand up and out like a spider's. bones: trunk, head, jaw, (none), arms as above, ribs, fingers right and left. */
 export const HUSH = (() => { const arm = 1.12, to = [0.78, 0.5, 0.42], S = [0.215, -0.1, 0.17], H = [0.375, -0.678, -0.36], { e: E, d: pole } = elbow(S, H, 1, arm, to); return { arm, to, S, E, H, dU: unit(sub(E, S)), dF: unit(sub(H, E)), pole, J: [0, -0.052, -0.002], gape: 0.36, wide: 0.62, eye: [0.05, 0.0175, -0.066, 0.0078], ribs: [0, -0.15, 0.265], knuckle: -0.046, NB: 13 }; })();
+
+/** The other bodies the monster can wear. Same reach, same size, hands in the same place: only the looks differ. eyes: centre and radius, mirrored unless in the middle. leg: where a hind leg hangs from. petals: how many, the ring they are hinged on, how far they fold shut and spread, in radians. chain: where one hangs from a wrist.
+ *  bones 16-21 petals, 22 and 23 hind legs (right, left), 24 and 25 what dangles from the wrists, 26 and 27 feelers on the back. */
+const beast = (o) => { const { e: E, d: pole } = elbow(o.S, o.H, 1, o.arm, o.to); return { E, dU: unit(sub(E, o.S)), dF: unit(sub(o.H, E)), pole, ...o }; };
+export const BEASTS = {
+  hush: HUSH,
+  latchjaw: beast({ arm: 1.12, to: [0.62, 0.06, 0.72], S: [0.235, -0.13, 0.2], H: [0.41, -0.678, -0.34], J: [0, -0.052, 0.045], gape: 0.34, wide: 0.42, knuckle: -0.05, ribs: [0, -0.14, 0.3], leg: [0.12, -0.27, 0.47], chain: 0.74,
+    eyes: [[0.047, 0.004, -0.171, 0.0165], [0.082, 0.022, -0.15, 0.0125], [0.109, 0.046, -0.118, 0.0095]] }),
+  deadfall: beast({ arm: 1.12, to: [0.58, 0.2, 0.74], S: [0.205, -0.135, 0.165], H: [0.385, -0.678, -0.35], J: [0, -0.04, 0.0], gape: 0.42, wide: 0.6, knuckle: -0.046, ribs: [0, -0.18, 0.24], leg: [0.09, -0.3, 0.45],
+    eyes: [[0.043, 0.004, -0.078, 0.0078]] }),
+  choir: beast({ arm: 1.12, to: [0.7, 0.72, 0.22], S: [0.205, -0.13, 0.19], H: [0.385, -0.678, -0.35], J: [0, 0, -0.03], gape: 0, wide: 0, knuckle: -0.046, ribs: [0, -0.16, 0.26], leg: [0.09, -0.29, 0.46], feel: [0.05, -0.04, 0.26],
+    eyes: [[0, 0, -0.058, 0.034]], petals: { n: 6, r: 0.088, z: -0.062, fold: 2.3, spread: -0.1 } }),
+};

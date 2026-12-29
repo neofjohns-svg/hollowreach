@@ -43,7 +43,7 @@ test('gorilla', async (t) => {
 });
 
 test('the Hush', async (t) => {
-  apes.load(cutOut(await bakeHush()), 'hush'); const geo = apes.beast, isArm = (b) => (b > 3 && b < 10) || b > 10, S2 = new THREE.Matrix4().makeScale(2, 2, 2), rest = [-1, 1].map((s) => ({ p: V(HUSH.H[0] * s, HUSH.H[1], HUSH.H[2]).multiplyScalar(2), q: Q() })), stalk = (o) => { apes.n = 0; return apes.stalk({ trunk: S2, head: S2, hands: rest, open: HUSH.gape / (HUSH.gape + HUSH.wide), flame: [1, 1, 1], glow: 1, ...o }); };
+  apes.load(cutOut(await bakeHush()), 'hush'); const geo = apes.beasts.hush.geo, isArm = (b) => (b > 3 && b < 10) || b > 10, S2 = new THREE.Matrix4().makeScale(2, 2, 2), rest = [-1, 1].map((s) => ({ p: V(HUSH.H[0] * s, HUSH.H[1], HUSH.H[2]).multiplyScalar(2), q: Q() })), stalk = (o) => { apes.n = 0; return apes.stalk({ trunk: S2, head: S2, hands: rest, open: HUSH.gape / (HUSH.gape + HUSH.wide), flame: [1, 1, 1], glow: 1, ...o }); };
   await t.test('one closed skin with no holes (thin parts may touch, more so in the light model for far off)', () => closed(geo, { near: 4900, far: 1700 }, { near: 8, far: 30 }));
   await t.test('light enough, since there is only ever one', () => { const n = (k) => geo[k].tris; assert.ok(n('near') < 8600 && n('far') < 3000 && n('own') < 5000, ['near', 'far', 'own'].map(n).join()); });
   await t.test('drawn at exactly twice the size it was sculpted, every bone in place', () => { const row = stalk({}), g = geo.near; let worst = 0; for (let i = 0; i < g.position.count; i++) { const a = skin(g, row, i); worst = Math.max(worst, Math.hypot(...a.map((v, k) => v - (2 * g.position.array[i * 4 + k]) / 32000))); } assert.ok(worst < 0.004, `moved ${worst}`); });

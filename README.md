@@ -6,7 +6,7 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, footsteps and other noises with nobody making them, someone standing in the dark while the power is out, and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
 
-There are two careers. Runner XP comes from surviving, relays, cells and escapes, and opens up hats, fur and lantern lights. Monster XP comes from kills alone, 100 each, and every monster level up to the eighth brings a new skin for the Hush.
+There are two careers. Runner XP comes from surviving, relays, cells and escapes, and opens up hats, fur and lantern lights. Monster XP comes from kills alone, 100 each, and every monster level up to the eighth brings a new skin for the Hush. Three of the levels bring a whole new body as well: Latchjaw at level 4 (10 kills), Deadfall at level 6 (24 kills) and Choir at level 8 (50 kills). They look different and play the same.
 
 ## Play it on a headset
 
@@ -62,7 +62,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `shared/collision.js` | Convex primitives, swept spheres that cannot tunnel |
 | `shared/mapkit.js`, `shared/maps/` | Levels as code; colliders and visuals come from the same data |
 | `shared/rules.js` | Round rules, roles, cosmetics, challenges |
-| `scripts/gorilla.js`, `scripts/hush.js`, `scripts/sculpt.js` | Sculpt the players and the Hush: one smooth skin each, with bone weights and soft shadows, baked at build time |
+| `scripts/gorilla.js`, `scripts/hush.js`, `scripts/latchjaw.js`, `scripts/deadfall.js`, `scripts/choir.js`, `scripts/beast.js`, `scripts/sculpt.js` | Sculpt the players, the Hush and its other bodies: one smooth skin each, with bone weights and soft shadows, baked at build time |
 | `shared/ape.js`, `client/ape.js` | The skeletons, and how they bend the skins |
 | `server/` | Rooms, round logic, movement and tag validation, voice relay, profiles |
 | `client/` | WebXR loop, rendering, audio synthesis, voice, in-headset UI |

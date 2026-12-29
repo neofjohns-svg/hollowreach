@@ -1,5 +1,5 @@
-// Gorillas and the Hush: one smooth skin each over a handful of bones, in two or three draws. The skins are sculpted by scripts/gorilla.js and scripts/hush.js.
-import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, HUSH, HAND, elbow } from '../shared/ape.js'; import { HUSHES } from '../shared/rules.js';
+// Gorillas and the monster's bodies: one smooth skin each over a handful of bones, in two or three draws. The skins are sculpted by scripts/gorilla.js, hush.js, latchjaw.js, deadfall.js and choir.js.
+import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, BEASTS, HAND, elbow } from '../shared/ape.js'; import { HUSHES } from '../shared/rules.js';
 export const WIDE = 84; const ROWS = 40, INFO = 45, v3 = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const m = new THREE.Matrix4(), n = new THREE.Matrix4(), inv = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qi = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), hl = new THREE.Vector3();
 /** Angle that turns u into w about the axis. */
@@ -7,7 +7,9 @@ const turn = (u, w, axis) => Math.atan2(t.crossVectors(u, w).dot(axis), u.dot(w)
 const frame = (x, y) => new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y)), flat = (u, axis) => u.clone().addScaledVector(axis, -u.dot(axis)).normalize();
 /** The arm at rest, and what never changes about it. */
 const sides = (R) => [1, -1].map((s) => { const f = ([x, y, z]) => v3([x * s, y, z]), S = f(R.S), E = f(R.E), H = f(R.H), u = f(R.dU), d = f(R.dF), px = new THREE.Vector3().crossVectors(H.clone().sub(S), f(R.pole)).normalize(), lateral = flat(X, d); return { s, S, E, H, u, d, px, hand: turn(px, lateral, d), foreInv: frame(px, d).transpose() }; });
-const APE = { sides: sides(REST), arm: ARM }, BEAST = { sides: sides(HUSH), arm: HUSH.arm, to: HUSH.to }, eye = new THREE.Vector3(0, REST.eye[1], REST.eye[2]), jaw = v3(REST.J), maw = v3(HUSH.J), ribs = v3(HUSH.ribs), size = new THREE.Vector3();
+const APE = { sides: sides(REST), arm: ARM }, eye = new THREE.Vector3(0, REST.eye[1], REST.eye[2]), jaw = v3(REST.J), size = new THREE.Vector3();
+/** The monster's bodies, ready to be bent. */
+const RIGS = Object.fromEntries(Object.entries(BEASTS).map(([id, R]) => { const both = (p) => [1, -1].map((s) => new THREE.Vector3(p[0] * s, p[1], p[2])); return [id, { R, plain: id === 'hush' ? 0 : 1, sides: sides(R), arm: R.arm, to: R.to, maw: v3(R.J), ribs: v3(R.ribs), leg: R.leg && both(R.leg), feel: R.feel && both(R.feel), chain: R.chain && both(R.E.map((v, i) => v + (R.H[i] - v) * R.chain)), petals: R.petals && Array.from({ length: R.petals.n }, (_, i) => { const a = (i / R.petals.n) * 2 * Math.PI, c = Math.cos(a), k = Math.sin(a); return { at: new THREE.Vector3(c * R.petals.r, k * R.petals.r, R.petals.z), axis: new THREE.Vector3(-k, c, 0) }; }) }]; }));
 /** Where a finger bends, in the rest pose, for each side: [right, left]. */
 const DIGITS = [1, -1].map((s) => HAND.digits.map((d) => { const f = (p) => new THREE.Vector3(REST.H[0] * s + p[0] * s, REST.H[1] + p[1], REST.H[2] + p[2]); return { root: f(d.root), mid: f(d.mid), axis: new THREE.Vector3(d.axis[0], d.axis[1] * s, d.axis[2] * s), bend: d.bend }; })), LIMP = [[0.35, 0.45, 0.5], [0.35, 0.4, 0.55]], m2 = new THREE.Matrix4();
 /** What M does, but about the point c. */
@@ -16,13 +18,13 @@ const about = (M, c) => M.setPosition(c).multiply(n.makeTranslation(-c.x, -c.y, 
 const limb = (out, r, from, to, along, k) => { const e = out.elements, c = k - 1, { x, y, z } = along; out.set(1 + c * x * x, c * x * y, c * x * z, 0, c * x * y, 1 + c * y * y, c * y * z, 0, c * x * z, c * y * z, 1 + c * z * z, 0, 0, 0, 0, 1).premultiply(n.makeRotationFromQuaternion(r)); a.copy(from).applyMatrix4(out); e[12] = to.x - a.x; e[13] = to.y - a.y; e[14] = to.z - a.z; return out; };
 
 export class Apes {
-  constructor(scene) { this.scene = scene; this.data = new Float32Array(WIDE * ROWS * 4); this.tex = new THREE.DataTexture(this.data, WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; U.uBones.value = this.tex; this.n = 0; this.sets = []; this.glass = false; this.group = null; this.plate = null; this.warm = 0; }
-  /** Both kinds arrive as files. who: 'ape' or 'hush'. */
+  constructor(scene) { this.scene = scene; this.data = new Float32Array(WIDE * ROWS * 4); this.tex = new THREE.DataTexture(this.data, WIDE, ROWS, THREE.RGBAFormat, THREE.FloatType); this.tex.needsUpdate = true; U.uBones.value = this.tex; this.n = 0; this.sets = []; this.glass = false; this.group = null; this.plate = null; this.warm = 0; this.beasts = {}; }
+  /** Everybody arrives as a file. who: 'ape', or one of BEASTS. */
   load(buf, who = 'ape') {
-    const dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; if (h.plate) this.plate = h.plate; const geo = {}; if (who === 'ape') this.geo = geo; else this.beast = geo;
+    const dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; if (h.plate) this.plate = h.plate; const geo = {}; if (who === 'ape') this.geo = geo;
     for (const [k, [nv, ni]] of Object.entries(h.meshes)) { const s = o, take = (T, c) => { const r = new T(buf, o, c); o += r.byteLength; return r; }, g = (geo[k] = { position: new THREE.BufferAttribute(take(Int16Array, nv * 4), 4, true), nrm: new THREE.BufferAttribute(take(Int8Array, nv * 4), 4, true), col: new THREE.BufferAttribute(take(Uint8Array, nv * 4), 4, true), bi: new THREE.BufferAttribute(take(Uint8Array, nv * 4), 4), bw: new THREE.BufferAttribute(take(Uint8Array, nv * 4), 4, true), index: new THREE.BufferAttribute(take(Uint16Array, ni), 1), tris: ni / 3 }); o = s + Math.ceil((o - s) / 8) * 8; void g; }
     const set = (kind, parent, mat) => { const G = new THREE.InstancedBufferGeometry(), g = geo[kind], rows = new THREE.InstancedBufferAttribute(new Float32Array(ROWS), 1); for (const k of ['position', 'nrm', 'col', 'bi', 'bw']) G.setAttribute(k, g[k]); G.setIndex(g.index); G.setAttribute('iRow', rows); G.instanceCount = 0; const mesh = new THREE.Mesh(G, mat); mesh.frustumCulled = false; mesh.visible = false; const mirror = !!mat.defines?.MIRROR; if (mirror) mesh.renderOrder = -10; else if (!mat.depthTest) mesh.renderOrder = 20; parent.add(mesh); const S = { kind, mesh, rows, n: 0, mirror }; this.sets.push(S); return S; };
-    if (who === 'hush') { this.hush = { near: set('near', this.scene, hushMat), far: set('far', this.scene, hushMat), own: set('own', this.scene, hushOwn), thru: set('far', this.scene, hushThrough), ...(this.group ? { nearM: set('near', this.group, hushMirror), farM: set('far', this.group, hushMirror) } : {}) }; return; }
+    if (who !== 'ape') { this.beasts[who] = { geo, near: set('near', this.scene, hushMat), far: set('far', this.scene, hushMat), own: set('own', this.scene, hushOwn), thru: set('far', this.scene, hushThrough), ...(this.group ? { nearM: set('near', this.group, hushMirror), farM: set('far', this.group, hushMirror) } : {}) }; return; }
     this.near = set('near', this.scene, apeMat); this.far = set('far', this.scene, apeMat); this.own = set('own', this.scene, apeOwn); this.thru = set('far', this.scene, apeThrough); if (this.group) { this.nearM = set('near', this.group, apeMirror); this.farM = set('far', this.group, apeMirror); }
   }
   /** Where a gorilla is to be drawn. A player's own head and body exist only in the glass. seen: through walls as well. */
@@ -39,11 +41,23 @@ export class Apes {
   fist(row, side, hand, closed) { DIGITS[side].forEach((d, i) => { const c = closed[i], at = HAND.first + side * 6 + i * 2; about(m2.makeRotationAxis(d.axis, d.bend[0] * c), d.root).premultiply(hand); this.bone(row, at, m2); this.bone(row, at + 1, about(m.makeRotationAxis(d.axis, d.bend[1] * c), d.mid).premultiply(m2)); }); }
   info(row, tint, gore, flame, glow, off = 0, pinch = 0, split = 0, torn = 0) { this.data.set([tint[0], tint[1], tint[2], gore, flame[0] * glow, flame[1] * glow, flame[2] * glow, off, pinch, split, torn, 0], (row * WIDE + INFO) * 4); return row; }
   arms(row, rig, hands, trunk) { inv.copy(trunk).invert(); trunk.decompose(t, qi, size); qi.normalize().invert(); for (const A of rig.sides) this.arm(row, A.s > 0 ? 4 : 7, A, hands[A.s > 0 ? 1 : 0], trunk, rig); }
-  /** The Hush. open 0..1: how far its mouth is; breath -1..1: how full its chest; curl [left, right] in radians: how far its fingers close. */
-  stalk({ trunk, head, hands, open = 0, breath = 0, curl = [0, 0], flame, glow, gore = 0, skin = HUSHES.hush }) {
-    if (this.n >= ROWS) return -1; const row = this.n++; this.bone(row, 0, trunk); this.bone(row, 1, head); this.bone(row, 2, about(m.makeRotationX(HUSH.gape - open * (HUSH.gape + HUSH.wide)), maw).premultiply(head)); this.bone(row, 3, head); this.arms(row, BEAST, hands, trunk);
-    const w = 1 + 0.04 * breath; this.bone(row, 10, about(m.makeScale(w, w, 1 + 0.02 * breath), ribs).premultiply(trunk)); for (const A of BEAST.sides) { const i = A.s > 0 ? 1 : 0; b.set(A.H.x, A.H.y + 0.004, A.H.z + HUSH.knuckle); this.bone(row, i ? 11 : 12, about(m.makeRotationX(-curl[i]), b).premultiply(A.last)); }
-    this.data.set([...skin.mark, skin.wet, ...skin.bone, skin.vein], (row * WIDE + 43) * 4); return this.info(row, skin.hide, gore, flame, glow);
+  /** The monster, in one of its bodies. open 0..1: how far its mouth is; breath -1..1: how full its chest; curl [left, right] in radians: how far its fingers close; time in seconds, for what never keeps still; look [x, y] in radians: where a lone eye turns. */
+  stalk({ trunk, head, hands, open = 0, breath = 0, curl = [0, 0], flame, glow, gore = 0, skin = HUSHES.hush, body = 'hush', time = 0, look = [0, 0] }) {
+    if (this.n >= ROWS) return -1; const row = this.n++; this.bone(row, 0, trunk); this.bone(row, 1, head); const G = RIGS[body], R = G.R; this.bone(row, 2, about(G.petals ? m.makeRotationY(look[0]).multiply(m2.makeRotationX(look[1])) : m.makeRotationX(R.gape - open * (R.gape + R.wide)), G.maw).premultiply(head)); this.bone(row, 3, head); this.arms(row, G, hands, trunk);
+    const w = 1 + 0.04 * breath; this.bone(row, 10, about(m.makeScale(w, w, 1 + 0.02 * breath), G.ribs).premultiply(trunk)); for (const A of G.sides) { const i = A.s > 0 ? 1 : 0; b.set(A.H.x, A.H.y + 0.004, A.H.z + R.knuckle); this.bone(row, i ? 11 : 12, about(m.makeRotationX(-curl[i]), b).premultiply(A.last)); }
+    if (G.plain) this.limbs(row, G, hands, trunk, head, open, time);
+    const s = G.sides[0]; this.data.set([s.S.x, s.S.y, s.S.z, G.arm / 2, s.u.x, s.u.y, s.u.z, 0], (row * WIDE + 39) * 4); this.data.set([...skin.mark, skin.wet, ...skin.bone, skin.vein], (row * WIDE + 43) * 4); return this.info(row, skin.hide, gore, flame, glow, G.plain);
+  }
+  /** What only the other bodies have. Hind legs push off against the arms; chains hang straight down, whatever the wrist does; petals open with the mouth, never quite together. */
+  limbs(row, G, hands, trunk, head, open, time) {
+    const P = G.R.petals; for (let i = 0; i < 2; i++) {
+      const k = i ? -1 : 1; b.copy(hands[k > 0 ? 1 : 0].p).applyMatrix4(inv); const go = Math.max(-0.34, Math.min(0.34, (b.z - G.R.H[2]) * 0.55)); this.bone(row, 22 + i, G.leg ? about(m.makeRotationX(go), G.leg[i]).premultiply(trunk) : trunk);
+      this.bone(row, 26 + i, G.feel ? about(m.makeRotationX(0.16 * Math.sin(time * 1.3 + i * 2)).multiply(m2.makeRotationZ(k * 0.2 * Math.sin(time * 0.9 + i))), G.feel[i]).premultiply(trunk) : trunk);
+      if (G.chain) { const c = G.chain[i]; m2.fromArray(this.boneOf(row, k > 0 ? 5 : 8)); a.copy(c).applyMatrix4(m2); m.makeRotationZ(0.12 * Math.sin(time * 3.1 + i * 2.4)).multiply(m2.makeRotationX(0.12 * Math.sin(time * 2.6 + i))).scale(size).setPosition(a).multiply(n.makeTranslation(-c.x, -c.y, -c.z)); this.bone(row, 24 + i, m); } else this.bone(row, 24 + i, trunk);
+    }
+    if (P) G.petals.forEach((p, i) => { const late = Math.max(0, Math.min(1, open * 1.25 - 0.125 + 0.1 * Math.sin(i * 2.4))), s = late * late * (3 - 2 * late), way = P.fold - s * (P.fold + P.spread) + 0.05 * Math.sin(time * 2.2 + i * 1.9) + 0.025 * Math.sin(time * 13 + i * 4) * s; this.bone(row, 16 + i, about(m.makeRotationAxis(p.axis, way), p.at).premultiply(head)); });
+  }
+  boneOf(row, i) { const D = this.data, o = (row * WIDE + i * 3) * 4, e = new Array(16).fill(0); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = D[o + r * 4 + c]; e[15] = 1; return e;
   }
   /** Worked out in the trunk's own space, so it holds however the body lies. Twist is shared out along the arm: no joint takes all of it. */
   arm(row, at, A, hand, trunk, rig) {
