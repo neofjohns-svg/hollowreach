@@ -55,6 +55,8 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `shared/collision.js` | Convex primitives, swept spheres that cannot tunnel |
 | `shared/mapkit.js`, `shared/maps/` | Levels as code; colliders and visuals come from the same data |
 | `shared/rules.js` | Round rules, roles, cosmetics, challenges |
+| `scripts/gorilla.js` | Sculpts the players: one smooth skin, its bone weights, soft shadows and painted face, baked at build time |
+| `shared/ape.js`, `client/ape.js` | The gorilla's skeleton, and how it bends the skin |
 | `server/` | Rooms, round logic, movement and tag validation, voice relay, profiles |
 | `client/` | WebXR loop, rendering, audio synthesis, voice, in-headset UI |
 | `scripts/bake.js` | Bakes lighting into vertices at build time |

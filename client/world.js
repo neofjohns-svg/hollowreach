@@ -1,10 +1,10 @@
 // Level rendering. One material and one array texture for the entire map, one draw per visible chunk.
 import * as THREE from 'three';
 import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shared/mapkit.js';
-const TEX = 256, LAYERS = 22, MAXL = 4;
+const TEX = 256, LAYERS = 23, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
-  uTex: { value: null }, uName: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 },
+  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 },
   uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) },
   uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
@@ -63,9 +63,39 @@ export const dynMat = new THREE.ShaderMaterial({
   #include <colorspace_fragment>
   }`,
 });
-/** The same two materials for what is seen in a looking-glass. uEye is the reflected eye, so fog and shine come out right. */
+/** Gorillas: one skin over a skeleton. Each gorilla has a row in uBones: ten 3x4 matrices, then its colours. col.a: 0 plain, 1 fur or skin, up to 2 inside of the mouth, 4 wet, 6 glowing.
+ *  bi.w is the distance to the edge of bare skin, nrm.w how open the spot is. Parts: 0 whole, 1 head only, 2 all but the head; OWN draws arms only. What is left out shrinks to a point inside, which closes the hole. */
+export const apeMat = new THREE.ShaderMaterial({
+  uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${HEAD}${MIRV}
+  vec4 R0,R1,R2; int row; vec4 tex(int x){ return texelFetch(uBones,ivec2(x,row),0); } void add(float b,float w){ if(w<=0.) return; int x=int(b+.5)*3; R0+=w*tex(x); R1+=w*tex(x+1); R2+=w*tex(x+2); }
+  vec3 at(int b,vec3 p){ vec4 q=vec4(p,1.); return vec3(dot(tex(b*3),q),dot(tex(b*3+1),q),dot(tex(b*3+2),q)); }
+  void main(){ row=int(iRow+.5); R0=R1=R2=vec4(0.); add(bi.x,bw.x); add(bi.y,bw.y); add(bi.z,bw.z); vec3 p=position*1.02396875; vec4 q=vec4(p,1.),x=tex(32); vT=tex(30); vF=tex(31); vec4 w=vec4(dot(R0,q),dot(R1,q),dot(R2,q),1.);
+    vec3 n=vec3(dot(R0.xyz,nrm.xyz),dot(R1.xyz,nrm.xyz),dot(R2.xyz,nrm.xyz)); vec3 isH=step(.5,bi.xyz)*step(bi.xyz,vec3(3.5)),isA=step(3.5,bi.xyz); float wh=dot(isH,bw.xyz),wa=dot(isA,bw.xyz),raw=0.;
+    if(x.x>0.) w.xyz=mix(w.xyz,mix(at(0,vec3(0.,-.16,.055)),at(1,vec3(0.,-.045,.035)),wh),x.x*4.*wh*(1.-wh));
+    #ifdef OWN
+    if(wa<.3){ w.xyz=at(p.x>0.?4:7,vec3(p.x>0.?.19:-.19,-.19,.005)); }
+#endif
+    raw=x.y*smoothstep(.45,1.,4.*wh*(1.-wh))*.62; if(vF.w>1.5){ if(wh>=.5){ w.xyz=at(0,vec3(0.,-.115,.05)); raw=1.; } } else if(vF.w>.5){ if(wh<.5){ w.xyz=at(1,vec3(0.,-.1,.05)); raw=1.; } }
+    w=modelMatrix*w; vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vP=p; vQ=nrm.xyz; vC=col.rgb*col.rgb; vS=vec4((bi.w/255.*2.-1.)*.05,nrm.w,col.a*255.,raw);
+#ifdef MIRROR
+    vM=vW; vW.z=2.*uMirZ-vW.z; vN.z=-vN.z;
+#endif
+    vL=uAmb*(1.5+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${FRAG}${MIRF}
+  void main(){ glass(); vec3 c=vC,n=normalize(vN),v=normalize(uEye-vW),hot=vec3(0.); float wet=0.,sheen=0.,k=vS.z; if(k>5.){ gl_FragColor=finish(c*vF.rgb,vW); }
+    else { if(k>3.) wet=1.; else if(k>.5){ vec3 b=abs(vQ)+.09*sin(vP.yzx*vec3(211.,157.,173.)+vP.zxy*97.),P=vP*3.9,X=dFdx(P),Y=dFdy(P); vec2 u=P.xy,ux=X.xy,uy=Y.xy; if(b.y*.86>max(b.x,b.z)){ u=P.xz+.71; ux=X.xz; uy=Y.xz; } else if(b.x>b.z){ u=P.zy+.37; ux=X.zy; uy=Y.zy; } vec2 T=textureGrad(uTex,vec3(u,21.),ux,uy).rg; float f=T.r*5.13;
+        float ao=vS.y*vS.y,s=smoothstep(-.0035,.0035,vS.x+(f-1.)*.0042),face=step(-.175,vP.y)*step(vP.z,-.045); vec3 paint=texture(uTex,vec3(vP.xy/.26+.5,22.)).rgb,skin=mix(vC*(.7+.3*f)*(.3+.7*ao),paint*vec3(1.05,.985,.95),face*(1.-clamp(k-1.,0.,1.)));
+        vec3 fur; if(vT.w<-.5){ float g=1.-smoothstep(.002,.02,T.g),e=1.-smoothstep(.0,.085,T.g),q=.85+.25*sin(uTime*1.7+vP.y*14.+vP.x*9.); hot=(1.-s)*q*(vT.rgb*vT.rgb*.16*e+vT.rgb*g*(.55+.3*g)); fur=vec3(.026,.021,.021)*(.35+f); } else fur=vT.rgb*(.22+.78*f); fur*=.24+.76*ao;
+        c=mix(fur,skin,s); sheen=(1.-s)*vS.y; wet=.55*clamp(k-1.,0.,1.); float raw=smoothstep(.12,.45,vS.w-(f-1.)*.13*step(.01,vS.w)); c=mix(c,mix(vec3(.3,.02,.02),vec3(.5,.075,.06),clamp(f-.5,0.,1.)),raw); wet=max(wet,raw); sheen*=1.-raw; }
+      float gore=vT.w<-.5?vT.w+2.:vT.w; if(gore>.01&&k<3.){ float b=1.55*texture(uTex,vec3(vP.xy*1.3+vP.z*vec2(.9,.4),4.)).g+.5*texture(uTex,vec3(vP.zy*2.9+vP.x,4.)).g+.3; b=clamp(b,0.,1.); b=smoothstep(.95-gore,1.1-gore,b); float h=texture(uTex,vec3(vP.xy*3.9+vP.z,21.)).r*5.13; c=mix(c,vec3(.15,.003,.005)*(.45+.55*h),b*.94); wet=max(wet,b*(.18+.2*clamp(h,0.,1.5))); sheen*=1.-b; }
+      vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); float r=1.-max(dot(n,v),0.); c=c*l+(vT.rgb*.3+.012)*l*r*r*r*sheen;
+      if(wet>0.){ vec3 t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*vec3(1.,.82,.8); } gl_FragColor=finish(c+hot,vW); }
+  #include <colorspace_fragment>
+  }`,
+});
+/** The same materials for what is seen in a looking-glass. uEye is the reflected eye, so fog and shine come out right. */
 const mirU = { ...U, uEye: { value: new THREE.Vector3() }, uMir: { value: new THREE.Vector4() }, uMirZ: { value: 0 } }, behind = (m) => { const c = new THREE.ShaderMaterial({ defines: { MIRROR: 1 }, uniforms: mirU, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }); c.forceSinglePass = true; return c; };
-export const worldMirror = behind(worldMat), dynMirror = behind(dynMat);
+export const worldMirror = behind(worldMat), dynMirror = behind(dynMat), apeMirror = behind(apeMat), apeOwn = new THREE.ShaderMaterial({ defines: { OWN: 1 }, uniforms: U, vertexShader: apeMat.vertexShader, fragmentShader: apeMat.fragmentShader });
 /** Names across chests: one row each in an atlas, lit like everything else so they do not give anyone away in the dark. */
 export const nameMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `attribute float iRow; uniform vec3 uAmb; varying vec3 vL,vW,vN; varying vec2 vU; ${HEAD}${MIRV}
   void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vU=vec2(uv.x,1.-(iRow+1.-uv.y)/16.);

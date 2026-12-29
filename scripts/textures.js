@@ -1,6 +1,6 @@
 // Procedural, tileable 256x256 textures packed into one array texture (single world material).
-import { rng } from '../shared/math.js';
-export const TEX = 256, LAYERS = 22;
+import { rng } from '../shared/math.js'; import { paintFace } from './gorilla.js';
+export const TEX = 256, LAYERS = 23;
 const smooth = (t) => t * t * (3 - 2 * t);
 function noise(seed, per) { const r = rng(seed), g = Array.from({ length: per * per }, r); return (x, y) => { x = (x * per) % per; y = (y * per) % per; const X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y), X1 = (X + 1) % per, Y1 = (Y + 1) % per; return (g[Y * per + X] * (1 - a) + g[Y * per + X1] * a) * (1 - b) + (g[Y1 * per + X] * (1 - a) + g[Y1 * per + X1] * a) * b; }; }
 const fbm = (seed, base = 4, oct = 4) => { const n = Array.from({ length: oct }, (_, i) => noise(seed + i * 71, base << i)); return (x, y) => { let s = 0, a = 0.5, t = 0; for (const f of n) { s += f(x, y) * a; t += a; a *= 0.55; } return s / t; }; };
@@ -41,6 +41,7 @@ export function makeTextures() {
         const X = x + (B(x, y) - 0.5) * 0.09, Y = y + (B(y, x) - 0.5) * 0.09, cx = Math.floor(X * N), cy = Math.floor(Y * N); let a = 9, b = 9; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const [px, py] = pt[(((cy + j) % N + N) % N) * N + (((cx + i) % N) + N) % N], d = Math.hypot(cx + i + px - X * N, cy + j + py - Y * N); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
         return [P[Math.floor(y * TEX) * TEX + Math.floor(x * TEX)], clamp(b - a), 0]; };
     })(),
+    (() => { const F = paintFace(TEX), enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); return (x, y) => Array(3).fill(enc(F[Math.floor(y * TEX) * TEX + Math.floor(x * TEX)])); })(), // the gorilla's face
   ];
   const out = new Uint8Array(TEX * TEX * 3 * LAYERS); let o = 0;
   for (const f of L) for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) for (const v of f((x + 0.5) / TEX, (y + 0.5) / TEX)) out[o++] = Math.round(clamp(v) * 255);

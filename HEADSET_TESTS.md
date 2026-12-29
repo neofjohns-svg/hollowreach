@@ -25,6 +25,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Being held is frightening, not nauseating
 
 - [ ] The gorilla looks right up close: fur, face, chest name, blinking, and the mouth moving with voice; your own arms feel the right thickness
+- [ ] Shoulders, elbows and wrists bend smoothly in the mirror: arms straight up, hands behind you, palms turned right over
 - [ ] The lobby mirror has proper depth in both eyes and follows your head and hands without lag
 
 **Comfort**

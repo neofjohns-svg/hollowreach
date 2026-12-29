@@ -1,10 +1,12 @@
 {
   "name": "hollowreach",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Multiplayer WebXR horror game built around arm locomotion",
   "type": "module",
   "private": true,
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "node scripts/build.js",
     "start": "node server/index.js",
@@ -13,6 +15,13 @@
     "test": "node --test test/unit/*.test.js",
     "test:e2e": "node test/e2e/run.js"
   },
-  "dependencies": { "esbuild": "^0.28.2", "three": "^0.188.0", "ws": "^8.23.4" },
-  "devDependencies": { "iwer": "^2.10.0" }
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "meshoptimizer": "^1.3.0",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "iwer": "^2.10.0"
+  }
 }
