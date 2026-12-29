@@ -1,6 +1,6 @@
 // Gorillas and the monster's bodies: one smooth skin each over a handful of bones, in two or three draws. The skins are sculpted by scripts/gorilla.js, hush.js, latchjaw.js, deadfall.js and choir.js.
 import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, BEASTS, HAND, elbow } from '../shared/ape.js'; import { HUSHES } from '../shared/rules.js';
-export const WIDE = 84; const ROWS = 40, INFO = 45, v3 = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+export const WIDE = 84; const ROWS = 56, INFO = 45, v3 = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const m = new THREE.Matrix4(), n = new THREE.Matrix4(), inv = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qi = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), hl = new THREE.Vector3();
 /** Angle that turns u into w about the axis. */
 const turn = (u, w, axis) => Math.atan2(t.crossVectors(u, w).dot(axis), u.dot(w));
@@ -29,6 +29,8 @@ export class Apes {
   }
   /** Where a gorilla is to be drawn. A player's own head and body exist only in the glass. seen: through walls as well. */
   show(row, far, self, K = this, seen = false) { if (!K?.near) return; const put = (S) => { S.rows.setX(S.n++, row); }; if (self) put(K.own); else { put(far ? K.far : K.near); if (seen) put(K.thru); } if (this.glass && K.nearM) put(far && !self ? K.farM : K.nearM); }
+  /** Somebody who has not moved since: a row exactly as it was. */
+  again(was) { if (this.n >= ROWS) return -1; const row = this.n++; this.data.set(was, row * WIDE * 4); return row; }
   bone(row, i, M) { const e = M.elements, o = (row * WIDE + i * 3) * 4, D = this.data; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) D[o + r * 4 + c] = e[c * 4 + r]; }
   /** One gorilla. trunk, head: matrices from the rest pose to the world. hands: [left, right] {p, q}. fingers: [left, right], see fist. off: what is missing (see apeMat). pull: { hips, thin, waist, arms: [left, right] } while something other than the head is being torn. Returns its row, or -1 when the page is full. */
   pose({ trunk, head, hands, open = 0, shut = 0, tint, flame, glow, gore = 0, off = 0, pinch = 0, split = 0, pull = null, fingers = LIMP }) {

@@ -206,9 +206,9 @@ export class Mirror {
     this.g.matrix.makeScale(1, 1, -1).setPosition(0, 0, 2 * z); this.g.matrixWorldNeedsUpdate = true; mirU.uMirZ.value = z; mirU.uMir.value.set(x, y + h / 2, w / 2, h / 2); this.pane.position.set(x, y + h / 2, z); this.pane.scale.set(w, h, 1);
     for (const m of level.group.children) { if (m.material !== worldMat) continue; const c = new THREE.Mesh(m.geometry, worldMirror); c.matrix.copy(m.matrix); c.matrixAutoUpdate = false; c.renderOrder = -10; c.userData = m.userData; this.g.add(c); this.copies.push(c); }
   }
-  /** Only worth drawing from in front of the glass, looking roughly towards it. */
+  /** Only worth drawing from in front of the glass, looking roughly towards it. far 0: there is a wall in between. */
   update(eye, fwd, far) {
-    const s = this.spec; let on = !!s && eye.z < s.z; if (on) { const dx = s.x - eye.x, dy = s.y + s.h / 2 - eye.y, dz = s.z - eye.z, l = Math.hypot(dx, dy, dz) || 1; on = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / l > (l < 5 ? -0.35 : 0.15); }
+    const s = this.spec; let on = !!s && far > 0 && eye.z < s.z; if (on) { const dx = s.x - eye.x, dy = s.y + s.h / 2 - eye.y, dz = s.z - eye.z, l = Math.hypot(dx, dy, dz) || 1; on = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / l > (l < 5 ? -0.35 : 0.15); }
     this.on = this.g.visible = this.pane.visible = on; if (!on) return false; const e = mirU.uEye.value.set(eye.x, eye.y, 2 * s.z - eye.z); for (const m of this.copies) m.visible = m.userData.c.distanceTo(e) - m.userData.r < (m.userData.near ? 8 : far); return true;
   }
 }

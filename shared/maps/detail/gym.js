@@ -2,7 +2,7 @@
 import { kit } from '../kit.js';
 export default (b) => {
   const K = kit(b), { R, at, pick, N } = K, WARM = [1, 0.7, 0.36];
-  b.trim({ rock: { foot: { stones: 0.8, mat: 'rock', size: 1.2 }, head: { stones: 0.5, mat: 'rock', size: 1.6 } }, brick: { foot: { h: 0.2, d: 0.05, mat: 'planks', c: 'shade' } }, planks: { foot: { h: 0.14, d: 0.04, mat: 'planks', c: 'shade' } } });
+  b.trim({ rock: { foot: { stones: 0.8, mat: 'rock', size: 1.2 }, head: { stones: 0.5, mat: 'rock', size: 1.6 } }, plaster: { foot: { h: 0.16, d: 0.04, mat: 'planks', c: 'shade' }, head: { h: 0.12, d: 0.05, mat: 'planks', c: 'shade' } }, brick: { foot: { h: 0.2, d: 0.05, mat: 'planks', c: 'shade' } }, planks: { foot: { h: 0.14, d: 0.04, mat: 'planks', c: 'shade' } } });
   K.text(-4, 6.1, -15.95, 'HOLLOWREACH', 1.35, 's', { glow: WARM }).sign(-15.93, 2.4, 9.6, 'CLIMB', 0.6, 'e', { board: 'planks', bg: 'shade' }).sign(15.93, 2.6, 9, 'SWING', 0.6, 'w', { board: 'planks', bg: 'shade' }).sign(8.25, 4.4, -5.93, 'BOUNCE', 0.4, 's', { board: 'planks', bg: 'shade' }).sign(-4, 3.9, 12.9, 'BARS', 0.4, 'n', { board: 'planks', bg: 'shade' }).text(0, 6.4, 15.95, 'STAY IN THE LIGHT', 0.7, 'n', { c: 'cream' });
   // roof timbers with lanterns and bunting
   for (const x of [-11, -4, 3, 10]) { b.box(x, 9.55, 0, 0.35, 0.4, 32, 'planks', { ...N, c: 'shade' }); for (const s of [-1, 1]) b.beam([x, 9.6, s * 15.9], [x, 7.6, s * 15.9], 0.14, 'planks', { c: 'shade', seg: 6, ...N }); for (const z of [-9, -1, 7]) K.lantern(x + 0.2, 9.55, z, WARM, 1.1); }
@@ -23,7 +23,7 @@ export default (b) => {
   // corners people sit in
   K.sofa(-14.6, 0, 3.4, -Math.PI / 2 + Math.PI, 'crimson').table(-13.1, 0, 3.4, 0.7, 1.1).shelf(-15.7, 0, 0.6, -Math.PI / 2, 2.4, 2.2, 'books').plant(-15.2, 0, 5.4, 1.4).shelf(-15.7, 0, -4, -Math.PI / 2, 2.4, 2, 'jars').barrel(-15.3, 0, -6.4).barrel(-14.6, 0, -6.8).crate(15.2, 0, -4, 0.9).crate(15.3, 0, -2.9, 0.7).crate(15.2, 0.9, -4, 0.6).sacks(15, 0, -0.6, 5).barrel(15.3, 0, 1.2).tools(-15.9, 0, 11.2, 'e', 4).bench(-6.6, 0, 15.2, 0, 1.8).plant(15.2, 0, 15.2, 1.6).stool(-13, 0, 2.3, 'brown').papers(-13.1, 0.78, 3.4, 3, 0.25);
   at(-1, 0, -3.2, 0).cyl(0, 0.005, 0, 3.1, 0.012, 'carpet', { seg: 20, ...N }).cyl(0, 0.012, 0, 2.6, 0.012, 'carpet', { c: 'pale', seg: 20, ...N }).cyl(0, 0.02, 0, 1.4, 0.012, 'paint', { c: 'gold', seg: 16, ...N }).cyl(0, 0.028, 0, 1.2, 0.012, 'carpet', { c: 'pale', seg: 16, ...N });
-  for (const [x, z, f] of [[-15.95, 13, 'e'], [-15.95, -1.6, 'e'], [15.95, 4, 'w'], [15.95, 5.6, 'w'], [8, 15.95, 'n'], [9.6, 15.95, 'n'], [-9.4, 15.95, 'n']]) K.poster(x, 1.2, z, f, 1, 1.4);
+  for (const [x, z, f] of [[-15.95, 13, 'e'], [-15.95, -1.6, 'e'], [15.95, 11.6, 'w'], [15.95, 13.2, 'w'], [8, 15.95, 'n'], [9.6, 15.95, 'n'], [-9.4, 15.95, 'n']]) K.poster(x, 1.2, z, f, 1, 1.4);
   for (const [x, z, h] of [[3, 5, 7], [6, 8, 9], [9, 5, 6], [12, 8, 8], [6, 12, 7], [10, 12, 9], [13, 13, 6]]) { K.roots(x, 0, z, 0.28, 4); for (const y of [1.6, 3.4]) b.cyl(x, y, z, 0.3, 0.14, 'carpet', { c: pick(['pale', 'gold', 'sky']), seg: 8, ...N }); K.vine(x + 0.7, h, z, R(0.8, 1.8)).vine(x - 0.6, h, z + 0.4, R(0.6, 1.4)); }
   for (const [x, z, a, c] of [[-15.9, -15.9, 1, 1], [15.9, 15.9, -1, -1], [-15.9, 15.9, 1, -1]]) K.cobweb(x, 9.9, z, a, c, 1.8); K.scatter(0, 0, 14, 22, (x, z) => K.mushrooms(x, 0, z, 3, pick(['red', 'tan']), K.r() < 0.3 ? [0.4, 0.24, 0.1] : null, 1), (x, z) => Math.abs(x) > 13.4 || z < -13.6 || (z > 13.6 && Math.abs(x - 1) > 4.5)).lantern(-12, 2.5, -13.4, [0.4, 0.8, 1], 0.2);
 };
