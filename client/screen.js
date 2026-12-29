@@ -1,6 +1,6 @@
 // The screen in the lobby. Whoever is out of the round watches the rest of it here: through the eyes of the Hush on the left, of somebody still alive on the right.
 // It is the round's own map drawn a second time, small, one half at a time, and only while somebody is looking.
-import * as THREE from 'three'; import { U, LevelView, prefetch } from './world.js'; import { Avatars, Sparks } from './avatars.js'; import { Props } from './props.js'; import { getMap } from '../shared/maps/index.js'; import { clamp } from '../shared/math.js'; import { settings } from './settings.js';
+import * as THREE from 'three'; import { U, LevelView, prefetch } from './world.js'; import { Avatars, Sparks } from './avatars.js'; import { Props } from './props.js'; import { getMap } from '../shared/maps/index.js'; import { clamp } from '../shared/math.js'; import { settings } from './settings.js'; import { hushOf } from '../shared/rules.js';
 const W = 1024, H = 576, STAY = 14, FWD = new THREE.Vector3(0, 0, -1);
 /** What each of the two worlds keeps for itself among the shared uniforms. */
 const MINE = ['uBones', 'uFlick', 'uFog', 'uFogD', 'uAmb', 'uGain', 'uPower', 'uMist', 'uEye', 'uLampP', 'uLampD', 'uLampC', 'uBeam', 'uShow', 'uDynP', 'uDynC', 'uTime'], copy = (v) => (Array.isArray(v) ? v.map((q) => q.clone()) : v?.clone && !v.isTexture ? v.clone() : v);
@@ -20,7 +20,7 @@ export class Screen {
   async start(id, from, mess) {
     if (this.id === id) return; const tok = (this.tok = {}), [ape, hush, map] = await Promise.all(['gorilla', 'hush', id].map(prefetch)); if (this.tok !== tok) return; this.swap();
     try {
-      if (!this.scene) { this.scene = new THREE.Scene(); this.level = new LevelView(this.scene); this.avatars = new Avatars(this.scene); this.avatars.load(ape, hush); this.avatars.apes.warm = 2; this.vals.uBones = null; this.sparks = new Sparks(this.scene); this.props = new Props(new Sparks(this.scene, 640, true)); }
+      if (!this.scene) { this.scene = new THREE.Scene(); this.level = new LevelView(this.scene); this.avatars = new Avatars(this.scene); this.avatars.load(ape, hush); this.avatars.apes.warm = 2; this.sparks = new Sparks(this.scene); this.props = new Props(new Sparks(this.scene, 640, true)); }
       U.uBones.value = this.avatars.apes.tex; if (from?.id === id && from.group) from.give(this.level); else this.level.build(id, map); this.scene.background = U.uFog.value;
     } finally { this.swap(); }
     this.map = getMap(id); this.world = this.app.world(id); this.doorK = this.map.doors.map(() => 0); if (mess) for (const k of ['list', 'gibs', 'marks']) [this.props[k], mess[k]] = [mess[k], this.props[k]]; else this.props.clear(); this.id = id; this.pick = null; this.since = 0;
@@ -48,7 +48,7 @@ export class Screen {
   shoot(b, half, dt) {
     const A = this.app, eye = b.head.p, fwd = FWD.clone().applyQuaternion(b.head.q), av = this.avatars, mode = A.room.mode; this.swap();
     try {
-      const role = b.monster ? 'monster' : 'runner', E = A.sight(role, mode, this.map); this.level.power = E.power; this.level.mist = E.mist; A.shine({ head: eye, fwd, role, flame: b.look?.flame, beam: b.light ? 1 : 0, power: E.power, map: this.map, others: this.bodies.filter((q) => q !== b).map((q) => ({ p: q.head.p, d: q.head.p.distanceTo(eye), monster: q.monster, flame: q.look?.flame, light: q.light, q: q.head.q, din: q.din })), obj: A.obj });
+      const role = b.monster ? 'monster' : 'runner', E = A.sight(role, mode, this.map); this.level.power = E.power; this.level.mist = E.mist; A.shine({ head: eye, fwd, role, flame: b.look?.flame, beam: b.light ? 1 : 0, power: E.power, map: this.map, others: this.bodies.filter((q) => q !== b).map((q) => ({ p: q.head.p, d: q.head.p.distanceTo(eye), monster: q.monster, flame: q.look?.flame, eye: q.monster ? hushOf(q.look).eye : null, light: q.light, q: q.head.q, din: q.din })), obj: A.obj });
       U.uShow.value = A.showing(); this.level.update(dt, eye, Math.min(0.5, A.quality), settings.flash); const near = (q, far) => av.seen(q.head.p, eye, fwd, q.monster ? 2.7 : 1.4, q.shown ? 200 : far * (q.monster ? 2.2 : 1));
       for (const q of this.bodies) if (q === b) av.draw({ ...q, self: true }); else if (!q.ghost && near(q, this.level.range)) av.draw({ ...q, far: q.head.p.distanceTo(eye) > (q.monster ? 4.5 : 6) }); this.props.draw(av); A.things(av, this.map, this.doorK, A.obj); av.flush();
       this.cam.position.copy(eye); this.cam.quaternion.copy(b.head.q); this.cam.updateMatrixWorld(true); this.into(half, (r) => { const i = r.info, a = i.render.triangles, c = i.render.calls; r.render(this.scene, this.cam); this.stats.frames++; this.stats.tris = i.render.triangles - a; this.stats.calls = i.render.calls - c; });

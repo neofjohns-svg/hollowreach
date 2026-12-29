@@ -71,7 +71,7 @@ export class Room {
   emit(o) { const s = JSON.stringify({ t: 'ev', ...o }); for (const m of this.all) if (m.conn) m.conn.raw(s); }
   sync() {
     const base = { t: 'room', code: this.code, public: this.public, phase: this.phase, map: this.mapId, endsAt: this.endsAt, huntAt: this.huntAt || 0, host: this.host, mode: this.mode, votes: this.tally(), scary: this.scary(),
-      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, gone: m.gone || undefined, bleed: m.bleedAt || undefined, out: m.out || undefined, held: m.held && { by: m.held.by.slot, hand: m.held.hand, part: m.held.part } })).concat(this.dummies ? this.dummies.list() : []) };
+      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), hush: this.srv.hush(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, gone: m.gone || undefined, bleed: m.bleedAt || undefined, out: m.out || undefined, held: m.held && { by: m.held.by.slot, hand: m.held.hand, part: m.held.part } })).concat(this.dummies ? this.dummies.list() : []) };
     for (const m of this.all) this.send(m, { ...base, you: m.slot, muted: [...m.muted], gagged: m.gagged });
   }
   get host() { const l = this.live.map((m) => m.slot); return l.length ? Math.min(...l) : -1; }
@@ -253,8 +253,8 @@ export class Room {
     const won = why === 'snuffed' ? 'monster' : 'runners'; this.phase = 'results'; this.endsAt = this.now + R.results * 1000 * (this.srv.fast || 1);
     const rows = this.all.filter((m) => m.g.survival !== undefined).map((m) => {
       const was = m.profile.id === this.lastMonster && (m.role === 'monster') ? 'monster' : 'runner'; m.g.win = was === 'monster' ? won === 'monster' : m.escaped || why === 'monsterleft' || (why === 'time' && m.alive); m.g.distance = m.v ? m.v.travel : 0;
-      const gain = this.srv.profiles.award(m.profile, m.g); this.send(m, { t: 'reward', ...gain }); this.send(m, { t: 'profile', p: this.srv.profiles.view(m.profile) });
-      const r = { slot: m.slot, name: m.profile.name, role: was, escaped: m.escaped, alive: m.alive, survival: Math.round(m.g.survival), tags: m.g.tags, relays: m.g.relays, cells: m.g.cells, xp: gain.xp }; m.g = {}; return r;
+      const gain = this.srv.profiles.award(m.profile, m.g, was); this.send(m, { t: 'reward', ...gain }); this.send(m, this.srv.profiles.card(m.profile));
+      const r = { slot: m.slot, name: m.profile.name, role: was, escaped: m.escaped, alive: m.alive, survival: Math.round(m.g.survival), tags: m.g.tags, relays: m.g.relays, cells: m.g.cells, xp: was === 'monster' ? gain.hush : gain.xp }; m.g = {}; return r;
     });
     this.obj = null; this.emit({ e: 'end', why, won, rows }); this.sync();
   }

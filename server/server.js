@@ -1,7 +1,7 @@
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.js'; import { Profiles } from './profiles.js';
-import { RULES, levelFor, randomName } from '../shared/rules.js'; import { VERSION, MSG_POSE, MSG_VOICE, decodePose } from '../shared/protocol.js';
+import { RULES, levelFor, hushLevel, randomName } from '../shared/rules.js'; import { VERSION, MSG_POSE, MSG_VOICE, decodePose } from '../shared/protocol.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.bin': 'application/octet-stream', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -18,7 +18,7 @@ class Conn {
 }
 
 export function createServer({ dataDir = null, dist = null, tls = null, fast = 0, log = () => {}, maxPerIp = 24, pickMonster = null /* tests only */ } = {}) {
-  const srv = { rooms: new Map(), conns: new Set(), profiles: new Profiles(dataDir), stats: { rejected: 0, reasons: {}, grabRejected: 0, ripRejected: 0 }, fast, log, pickMonster, t0: Date.now(), now: () => Date.now() - srv.t0, level: (p) => levelFor(p.xp), report(r) { log('report ' + JSON.stringify(r)); if (dataDir) fs.appendFile(path.join(dataDir, 'reports.jsonl'), JSON.stringify(r) + '\n', () => {}); } };
+  const srv = { rooms: new Map(), conns: new Set(), profiles: new Profiles(dataDir), stats: { rejected: 0, reasons: {}, grabRejected: 0, ripRejected: 0 }, fast, log, pickMonster, t0: Date.now(), now: () => Date.now() - srv.t0, level: (p) => levelFor(p.xp), hush: (p) => hushLevel(p.hush), report(r) { log('report ' + JSON.stringify(r)); if (dataDir) fs.appendFile(path.join(dataDir, 'reports.jsonl'), JSON.stringify(r) + '\n', () => {}); } };
 
   let build; try { build = JSON.parse(fs.readFileSync(path.join(dist, 'build.json'), 'utf8')).build; } catch { /* tests run without a client build */ }
   const handler = (req, res) => {
@@ -41,7 +41,7 @@ export function createServer({ dataDir = null, dist = null, tls = null, fast = 0
     if (d.t === 'ping') return c.json({ t: 'pong', c: d.c, s: srv.now() });
     if (d.t === 'hello') {
       if (c.profile) return; if (d.v !== VERSION) { c.json({ t: 'err', m: 'The game was updated. Reload the page.', fatal: true }); return c.close(4002, 'version'); }
-      const { profile, token } = srv.profiles.login(d.token); c.profile = profile; c.json({ t: 'welcome', b: build, token, p: srv.profiles.view(profile), s: srv.now() });
+      const { profile, token } = srv.profiles.login(d.token, d.save); c.profile = profile; c.json({ ...srv.profiles.card(profile), t: 'welcome', b: build, token, s: srv.now() });
       for (const r of srv.rooms.values()) for (const m of r.all) if (m.profile === profile) return r.rejoin(m, c); // resume where they left off
       return;
     }
@@ -51,8 +51,8 @@ export function createServer({ dataDir = null, dist = null, tls = null, fast = 0
       case 'create': leave(c); newRoom(false).add(c); return;
       case 'join': { const k = String(d.code || '').toUpperCase(), r = srv.rooms.get(k); if (++c.joins > 40) return c.close(4004, 'Too many attempts'); if (!r) return c.json({ t: 'err', m: `No room called ${k.replace(/[^A-Z]/g, '').slice(0, 5)}` }); if (r === c.room) return; if (r.members.size >= RULES.maxPlayers) return c.json({ t: 'err', m: 'That room is full' }); leave(c); r.add(c); return; }
       case 'leave': leave(c); c.json({ t: 'left' }); return;
-      case 'buy': case 'equip': { const e = srv.profiles[d.t](c.profile, d.kind, d.id) || (d.t === 'buy' ? srv.profiles.equip(c.profile, d.kind, d.id) : null); if (e) c.json({ t: 'err', m: e }); c.json({ t: 'profile', p: srv.profiles.view(c.profile) }); if (!e && c.room) c.room.sync(); return; }
-      case 'rename': c.profile.name = randomName(); srv.profiles.dirty = true; c.json({ t: 'profile', p: srv.profiles.view(c.profile) }); if (c.room) c.room.sync(); return;
+      case 'buy': case 'equip': { const e = srv.profiles[d.t](c.profile, d.kind, d.id) || (d.t === 'buy' ? srv.profiles.equip(c.profile, d.kind, d.id) : null); if (e) c.json({ t: 'err', m: e }); c.json(srv.profiles.card(c.profile)); if (!e && c.room) c.room.sync(); return; }
+      case 'rename': c.profile.name = randomName(); srv.profiles.dirty = true; c.json(srv.profiles.card(c.profile)); if (c.room) c.room.sync(); return;
       default: if (c.room) c.room.onMessage(c.member, d);
     }
   };

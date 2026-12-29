@@ -3,6 +3,9 @@ services:
   - type: web
     name: hollowreach
     runtime: docker
-    plan: free # sleeps when idle and forgets progress on restart. To keep progress: plan: starter, and uncomment the disk.
+    plan: free # sleeps when idle and forgets its files; players keep their own progress, see SAVE_KEY
     healthCheckPath: /healthz
+    envVars:
+      - key: SAVE_KEY # seals the copy of their progress that every player keeps, so that it survives the server going to sleep
+        generateValue: true
     # disk: { name: data, mountPath: /data, sizeGB: 1 }

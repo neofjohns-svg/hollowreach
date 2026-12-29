@@ -7,6 +7,8 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Horror mode footsteps: the ones that copy your own hands feel in time with you, and stop two steps late
+- [ ] Own arms end softly above the elbow, with no shoulder in the corner of the eye, whichever way you look or reach
+- [ ] Monster skins: all eight are easy to tell apart in a dark map, and the eyes of each can be seen coming
 - [ ] Torn in half and let go: crawling on two arms with no lower half still feels right, and what trails behind does not get in your own view
 - [ ] One arm: crawling, climbing and jumping with only the left or only the right feels natural, never throws you backwards; the pounding red edge is tense, not sickening; the countdown is easy to read on either wrist
 - [ ] Rounds of 3:30 feel right for both sides; the glow through the walls once a minute is easy to read and not uncomfortable

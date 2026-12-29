@@ -39,14 +39,30 @@ export const FLAMES = {
   ember: { name: 'Ember', price: 0, level: 1, c: [1, 0.62, 0.25] }, mint: { name: 'Mint', price: 150, level: 2, c: [0.4, 1, 0.7] }, sky: { name: 'Sky', price: 150, level: 2, c: [0.4, 0.75, 1] },
   rose: { name: 'Rose', price: 300, level: 4, c: [1, 0.4, 0.6] }, violet: { name: 'Violet', price: 450, level: 6, c: [0.7, 0.45, 1] }, moon: { name: 'Moonlight', price: 800, level: 9, c: [0.9, 0.95, 1] },
 };
-export const SHOP = { hat: HATS, body: BODIES, flame: FLAMES };
-export const DEFAULT_LOADOUT = { hat: 'none', body: 'coal', flame: 'ember' };
+/** The Hush's skins. Not for sale: each comes with a monster level, and those come with kills. hide: colour laid over its own; mark: blotches, if any; bone; eye; vein: how brightly its veins burn; wet. Ids are stored in profiles, so they never change. */
+export const HUSHES = {
+  hush: { name: 'The Hush', level: 1, hide: [1, 1, 1], mark: [0, 0, 0], bone: [1, 1, 1], eye: [1, 0.12, 0.05], vein: 0, wet: 1 },
+  drowned: { name: 'Drowned', level: 2, hide: [1.1, 3.6, 4.2], mark: [0.012, 0.075, 0.07], bone: [0.6, 0.95, 0.9], eye: [0.12, 0.85, 1], vein: 0, wet: 2.4 },
+  rotten: { name: 'Rotten', level: 3, hide: [3, 4.6, 1.1], mark: [0.13, 0.065, 0.012], bone: [0.85, 0.9, 0.5], eye: [0.55, 1, 0.08], vein: 0, wet: 1.5 },
+  bled: { name: 'Bled White', level: 4, hide: [11, 10.5, 9.8], mark: [0.3, 0.035, 0.03], bone: [0.34, 0.28, 0.27], eye: [1, 0.05, 0.05], vein: 0, wet: 0.8 },
+  flayed: { name: 'Flayed', level: 5, hide: [10, 1.5, 1.3], mark: [0.34, 0.2, 0.14], bone: [1.25, 1.1, 0.95], eye: [1, 0.72, 0.2], vein: 0, wet: 3 },
+  cinder: { name: 'Cinder', level: 6, hide: [0.45, 0.4, 0.4], mark: [0, 0, 0], bone: [0.22, 0.17, 0.16], eye: [1, 0.36, 0.04], vein: 1, wet: 0.5 },
+  nightmare: { name: 'Nightmare', level: 7, hide: [0.8, 0.45, 2.6], mark: [0.02, 0.004, 0.05], bone: [0.4, 0.3, 0.75], eye: [0.62, 0.14, 1], vein: 0.9, wet: 1.4 },
+  king: { name: 'The Old King', level: 8, hide: [0.7, 0.55, 0.4], mark: [0.16, 0.095, 0.018], bone: [1.7, 1.1, 0.24], eye: [1, 0.86, 0.5], vein: 0.5, wet: 1.6 },
+};
+export const hushOf = (look) => HUSHES[look?.hush] || HUSHES.hush;
+export const KILL_XP = 100; const STEPS = [0, 200, 500, 1000, 1600, 2400, 3500, 5000];
+/** Monster XP a monster level starts at, and the level some XP amounts to. A new skin with each of the first eight. */
+export const hushXpFor = (l) => (l <= STEPS.length ? STEPS[l - 1] : STEPS.at(-1) + (l - STEPS.length) * 2000);
+export const hushLevel = (xp) => { let l = 1; while (xp >= hushXpFor(l + 1)) l++; return l; };
+export const SHOP = { hat: HATS, body: BODIES, flame: FLAMES, hush: HUSHES };
+export const DEFAULT_LOADOUT = { hat: 'none', body: 'coal', flame: 'ember', hush: 'hush' };
 
 // ---- daily challenges: three a day, the same for everybody.
 export const CHALLENGES = [
   { id: 'rounds', text: 'Finish 3 rounds', key: 'rounds', goal: 3, coins: 80, xp: 120 }, { id: 'relays', text: 'Relight 4 relays', key: 'relays', goal: 4, coins: 100, xp: 150 },
   { id: 'cells', text: 'Deliver 2 ember cells', key: 'cells', goal: 2, coins: 100, xp: 150 }, { id: 'escape', text: 'Escape twice', key: 'escapes', goal: 2, coins: 150, xp: 200 },
-  { id: 'tags', text: 'Take 3 heads as the Hush', key: 'tags', goal: 3, coins: 120, xp: 180 }, { id: 'survive', text: 'Survive 8 minutes in total', key: 'survival', goal: 480, coins: 110, xp: 160 },
+  { id: 'tags', text: 'Kill 3 as the Hush', key: 'tags', goal: 3, coins: 120, xp: 180 }, { id: 'survive', text: 'Survive 8 minutes in total', key: 'survival', goal: 480, coins: 110, xp: 160 },
   { id: 'distance', text: 'Travel 1500 metres', key: 'distance', goal: 1500, coins: 90, xp: 130 },
 ];
 export const dayKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 10);

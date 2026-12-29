@@ -1,5 +1,5 @@
 // Gorillas and the Hush: one smooth skin each over a handful of bones, in two or three draws. The skins are sculpted by scripts/gorilla.js and scripts/hush.js.
-import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, HUSH, elbow } from '../shared/ape.js';
+import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, HUSH, elbow } from '../shared/ape.js'; import { HUSHES } from '../shared/rules.js';
 export const WIDE = 48; const ROWS = 40, INFO = 45, v3 = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const m = new THREE.Matrix4(), n = new THREE.Matrix4(), inv = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qi = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), hl = new THREE.Vector3();
 /** Angle that turns u into w about the axis. */
@@ -36,10 +36,10 @@ export class Apes {
   info(row, tint, gore, flame, glow, off = 0, pinch = 0, split = 0, torn = 0) { this.data.set([tint[0], tint[1], tint[2], gore, flame[0] * glow, flame[1] * glow, flame[2] * glow, off, pinch, split, torn, 0], (row * WIDE + INFO) * 4); return row; }
   arms(row, rig, hands, trunk) { inv.copy(trunk).invert(); trunk.decompose(t, qi, size); qi.normalize().invert(); for (const A of rig.sides) this.arm(row, A.s > 0 ? 4 : 7, A, hands[A.s > 0 ? 1 : 0], trunk, rig); }
   /** The Hush. open 0..1: how far its mouth is; breath -1..1: how full its chest; curl [left, right] in radians: how far its fingers close. */
-  stalk({ trunk, head, hands, open = 0, breath = 0, curl = [0, 0], flame, glow, gore = 0 }) {
+  stalk({ trunk, head, hands, open = 0, breath = 0, curl = [0, 0], flame, glow, gore = 0, skin = HUSHES.hush }) {
     if (this.n >= ROWS) return -1; const row = this.n++; this.bone(row, 0, trunk); this.bone(row, 1, head); this.bone(row, 2, about(m.makeRotationX(HUSH.gape - open * (HUSH.gape + HUSH.wide)), maw).premultiply(head)); this.bone(row, 3, head); this.arms(row, BEAST, hands, trunk);
     const w = 1 + 0.04 * breath; this.bone(row, 10, about(m.makeScale(w, w, 1 + 0.02 * breath), ribs).premultiply(trunk)); for (const A of BEAST.sides) { const i = A.s > 0 ? 1 : 0; b.set(A.H.x, A.H.y + 0.004, A.H.z + HUSH.knuckle); this.bone(row, i ? 11 : 12, about(m.makeRotationX(-curl[i]), b).premultiply(A.last)); }
-    return this.info(row, [1, 1, 1], gore, flame, glow);
+    this.data.set([...skin.mark, skin.wet, ...skin.bone, skin.vein], (row * WIDE + 43) * 4); return this.info(row, skin.hide, gore, flame, glow);
   }
   /** Worked out in the trunk's own space, so it holds however the body lies. Twist is shared out along the arm: no joint takes all of it. */
   arm(row, at, A, hand, trunk, rig) {

@@ -6,6 +6,8 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, footsteps and other noises with nobody making them, someone standing in the dark while the power is out, and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
 
+There are two careers. Runner XP comes from surviving, relays, cells and escapes, and opens up hats, fur and lantern lights. Monster XP comes from kills alone, 100 each, and every monster level up to the eighth brings a new skin for the Hush.
+
 ## Play it on a headset
 
 You need Node 20 or newer. WebXR only works over HTTPS, so pick one of these.
@@ -24,7 +26,7 @@ Open the `https://192.168.…:8443` address it prints in the Quest browser. The 
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/neofjohns-svg/hollowreach)
 
-Sign in, confirm, and open the `https://….onrender.com` address it gives you in the Quest browser. `render.yaml` uses the free plan: the game sleeps when nobody is playing, and XP and cosmetics reset when it restarts. To keep them, change it to a paid plan and uncomment the disk.
+Sign in, confirm, and open the `https://….onrender.com` address it gives you in the Quest browser. `render.yaml` uses the free plan: the game sleeps when nobody is playing, and forgets everybody's progress when it does. Every player's browser therefore keeps a sealed copy of their own, which the server takes back the next time (clearing the browser's data loses it). `SAVE_KEY` is what the copies are sealed with; Render makes one up by itself.
 
 Any other host that runs a Docker container with WebSockets works too. Keep `/data` on a persistent disk to save progress. Run a single instance: rooms live in memory.
 

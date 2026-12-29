@@ -4,11 +4,11 @@ import { Nav } from '../shared/nav.js'; import { staticWorld, getMap } from '../
 import { encodePose, decodeSnap, VERSION, F_GROUND, F_TEAR } from '../shared/protocol.js'; import { dist } from '../shared/math.js';
 const navs = {}; const navFor = (map, mon) => (navs[map + mon] ??= new Nav(staticWorld(map), mon ? { radius: 0.4, reach: 2.8, mask: MASK_MONSTER } : { mask: MASK_RUNNER, reach: 1.5 }));
 export class Bot {
-  constructor(url, { token, speed = 4, insecure } = {}) { Object.assign(this, { url, token, speed, insecure }); this.ev = []; this.log = []; this.peers = {}; this.voice = 0; this.corrections = []; this.pos = null; this.path = []; this.handsAt = null; this.waiters = []; this.turn = 0; }
+  constructor(url, { token, save, speed = 4, insecure } = {}) { Object.assign(this, { url, token, save, speed, insecure }); this.ev = []; this.log = []; this.peers = {}; this.voice = 0; this.corrections = []; this.pos = null; this.path = []; this.handsAt = null; this.waiters = []; this.turn = 0; }
   connect() {
     return new Promise((ok, no) => {
       const ws = (this.ws = new WebSocket(this.url, { rejectUnauthorized: !this.insecure })); ws.binaryType = 'nodebuffer';
-      ws.on('open', () => this.send({ t: 'hello', token: this.token, v: VERSION })); ws.on('error', no); ws.on('close', (c) => { this.closed = c; clearInterval(this.timer); });
+      ws.on('open', () => this.send({ t: 'hello', token: this.token, save: this.save, v: VERSION })); ws.on('error', no); ws.on('close', (c) => { this.closed = c; clearInterval(this.timer); });
       ws.on('message', (b, bin) => { if (bin) return this.onBin(b); const d = JSON.parse(b); this.on(d); if (d.t === 'welcome') ok(this); });
       this.timer = setInterval(() => this.step(1 / 30), 1000 / 30);
     });
@@ -16,6 +16,7 @@ export class Bot {
   send(o) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
   onBin(b) { if (b[0] === 3) { this.voice++; this.voiceFrom = b[1]; return; } const s = decodeSnap(new DataView(b.buffer, b.byteOffset, b.length)); this.peers = {}; for (const e of s.list) this.peers[e.slot] = e; this.snap = s; this.srvT = s.time; }
   on(d) {
+    if (d.save) this.save = d.save;
     if (d.t === 'welcome') { this.token = d.token; this.profile = d.p; } if (d.t === 'profile') this.profile = d.p; if (d.t === 'room') { this.room = d; this.me = d.players.find((p) => p.slot === d.you); } if (d.t === 'obj') this.obj = d;
     if (d.t === 'spawn') { this.map = d.map; this.role = d.role; this.pos = { ...d.pos }; this.epoch = d.epoch; this.path = []; this.handsAt = null; } if (d.t === 'ghost') this.role = 'ghost';
     if (d.t === 'correct') { this.corrections.push(d.why); this.epoch = d.epoch; this.pos = { ...d.pos }; const g = this.path.length && this.goal; this.path = []; if (g && d.why === 'door') setTimeout(() => { if (!this.path.length && this.goal === g && this.map) this.goto(g); }, 350); } if (d.t === 'ev') this.ev.push(d); if (d.t === 'err') this.err = d.m; if (d.t === 'reward') this.reward = d; if (d.t === 'left') this.room = null;
