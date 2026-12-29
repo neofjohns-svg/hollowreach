@@ -1,6 +1,6 @@
 // Horror mode: power cuts, noises with no cause, and someone standing at the edge of what you can see.
 // None of it touches the game: nothing here can hurt, block or mislead about where the Hush is. Horror set to Mild turns it all off; Flickering lights set to Off keeps the power on.
-// The one exception is the fog, which closes in on everybody during a power cut, whatever their settings: it is slow, and it keeps those whose lights stay on from seeing further than the rest.
+// The one exception is the fog, which closes in on every runner during a power cut, whatever their settings: it is slow, and it keeps those whose lights stay on from seeing further than the rest.
 import { settings } from './settings.js'; import { MASK_RUNNER } from '../shared/collision.js';
 const frac = (x) => x - Math.floor(x), hash = (k) => frac(Math.sin(k * 91.7 + 3.1) * 43758.5453), EVERY = 66, clamp = (v) => Math.max(0, Math.min(1, v));
 /** How much noise the Hush makes, 0.06..1. In horror mode it can creep: slow is nearly silent, running gives it away. */
@@ -17,9 +17,9 @@ export const mains = (now, flash, horror) => {
 export class Eerie {
   constructor(app) { this.app = app; this.reset(); }
   reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 14 + Math.random() * 12; this.noise = 8 + Math.random() * 8; this.steps = null; this.app.level.power = 1; this.app.sound?.duck(1); }
-  update(dt, { eye, fwd, now, threat, on, beast, see = 13 }) {
+  update(dt, { eye, fwd, now, threat, on, beast, hush, see = 13 }) {
     const A = this.app, S = A.sound, h = settings.horror; if (!on || A.mode !== 'horror' || !A.map?.meta.horror) { if (this.power !== 1 || this.who || this.out) this.reset(); return; }
-    this.dip = Math.max(0, this.dip - dt * 1.4); const want = mains(now, settings.flash, h) * (settings.flash ? 1 - 0.55 * this.dip : 1); this.power += (want - this.power) * Math.min(1, dt * (settings.flash === 2 ? 30 : 5)); if (Math.abs(this.power - want) < 0.002) this.power = want; A.level.power = this.power;
+    this.dip = Math.max(0, this.dip - dt * 1.4); const want = hush ? 1 : mains(now, settings.flash, h) * (settings.flash ? 1 - 0.55 * this.dip : 1); this.power += (want - this.power) * Math.min(1, dt * (settings.flash === 2 ? 30 : 5)); if (Math.abs(this.power - want) < 0.002) this.power = want; A.level.power = this.power;
     const out = settings.flash > 0 && h > 0 && !!powerCut(now); if (out !== this.out) { this.out = out; S.duck(out ? 0 : 1); S.play(out ? 'dying' : 'strike', null, { vol: 0.5 }); }
     if (!h || beast) { this.who = null; return; } this.see = see; this.stand(dt, eye, fwd, threat, h); this.hear(dt, eye, fwd, threat, h);
   }

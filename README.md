@@ -4,7 +4,7 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. Relight the relays, bring ember cells to a gate, and get out when a gate opens.
 
-Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. The Backrooms can also be voted for in *horror mode*: thick fog that the Hush sees through better than you do, long blackouts in which the fog closes in further, noises, someone in the doorways, and a Hush that makes no sound while it moves slowly.
+Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. The Backrooms can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, noises, someone in the doorways, and a Hush that makes no sound while it moves slowly.
 
 ## Play it on a headset
 
