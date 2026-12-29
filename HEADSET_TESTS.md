@@ -7,7 +7,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance
-- [ ] Backrooms horror mode in the dark: you can still find your way by lantern in a power cut; the figure, footsteps and whispers unnerve without being mistaken for the Hush; Horror Mild and Flickering lights Off both calm it down
+- [ ] Backrooms horror mode in a blackout (11 to 17 s, runners see 7.5 m): very dark but not blind; you can still find your way by lantern; the figure, footsteps and whispers unnerve without being mistaken for the Hush; Horror Mild and Flickering lights Off both calm it down
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
 - [ ] Voice with several people talking does not cost frames
 

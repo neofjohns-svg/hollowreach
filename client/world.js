@@ -194,8 +194,8 @@ export class LevelView {
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => m.geometry && m.geometry.dispose()); this.group = null; }
   /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */
   update(dt, eye, q, flash) {
-    if (!this.group) return; this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? (M.thick ? 0.17 : 0.12) : 0; // thick fog is part of the game: the same for everyone, however fast their headset
-    U.uFog.value.setRGB(...(M ? M.fog : this.meta.fog)); if (M) U.uFog.value.multiplyScalar(0.16 + 0.84 * this.power); U.uTime.value = this.t;
+    if (!this.group) return; this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? 0.12 + 0.05 * (M.thick || 0) : 0; // thick fog is part of the game: the same for everyone, however fast their headset
+    U.uFog.value.setRGB(...(M ? M.fog : this.meta.fog)); if (M) U.uFog.value.multiplyScalar(0.05 + 0.95 * this.power); U.uTime.value = this.t;
     for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < (m.userData.near ? 7 + 6 * q : M ? far * 1.25 : far); // clutter is only drawn close by
     for (let g = 0; g < 3; g++) {
       const t = this.t * (1 + g * 0.13) + g * 37; let v = 1;
