@@ -1,13 +1,8 @@
 // The gorilla, sculpted as one continuous surface: a distance field (muscles melted into each other), turned into a single mesh, with bone weights,
 // soft shadows and a painted face worked out from the same field. Rest pose: head centre at the origin, facing -z, arms down, mouth a little open.
-import * as THREE from 'three'; import { MeshoptSimplifier } from 'meshoptimizer/simplifier'; import { MeshoptEncoder } from 'meshoptimizer/encoder'; import { rng } from '../shared/math.js';
+import * as THREE from 'three'; import { rng } from '../shared/math.js'; import { clamp, step, mix, smin, carve, ell, limb, sculptor, ready, simplify, pack, bundle } from './sculpt.js';
 import { REST, NB, armPole } from '../shared/ape.js';
-const { S: SH, E: EL, H: HA, J: JH, gape, lip, eye: EYE } = REST, { max, min, abs, sqrt, hypot, exp, cos, sin } = Math;
-const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v), step = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); }, mix = (a, b, t) => a + (b - a) * t;
-const smin = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * 0.25; }, carve = (a, b, k) => -smin(-a, b, k);
-const ell = (x, y, z, cx, cy, cz, rx, ry, rz) => { x -= cx; y -= cy; z -= cz; const a = x / rx, b = y / ry, c = z / rz, k0 = sqrt(a * a + b * b + c * c); if (k0 < 1e-6) return -min(rx, ry, rz); const e = a / rx, f = b / ry, g = c / rz; return (k0 * (k0 - 1)) / sqrt(e * e + f * f + g * g); };
-/** Limb from a to b. r is a list of radii spread evenly along it. */
-const limb = (x, y, z, a, b, r) => { const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], t = clamp(((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / (dx * dx + dy * dy + dz * dz)), q = t * (r.length - 1), i = min(r.length - 2, Math.floor(q)), f = q - i, s = f * f * (3 - 2 * f); return hypot(x - a[0] - dx * t, y - a[1] - dy * t, z - a[2] - dz * t) - (r[i] + (r[i + 1] - r[i]) * s); };
+const { S: SH, E: EL, H: HA, J: JH, gape, lip, eye: EYE } = REST, { max, min, abs, hypot, exp, cos, sin } = Math;
 const cg = cos(gape), sg = sin(gape);
 /** Height of the lip line; the corners of the mouth turn down. */
 const lipY = (x) => lip - 1.7 * x * x;
@@ -48,10 +43,7 @@ export function field(X, y, z) {
   const x = abs(X); let d = smin(trunk(x, y, z), neckD(x, y, z), 0.07); const h = y > -0.32 && x < 0.32 ? headD(x, y, z) : 1; d = smin(d, h, y > -0.13 && z < -0.02 ? 0.03 : 0.045);
   let a = upperD(x, y, z); a = smin(a, foreD(x, y, z), 0.035); a = smin(a, handD(x, y, z), 0.026); return smin(d, a, 0.05);
 }
-const grad = (x, y, z, e = 0.002) => { const a = field(x + e, y, z) - field(x - e, y, z), b = field(x, y + e, z) - field(x, y - e, z), c = field(x, y, z + e) - field(x, y, z - e), l = hypot(a, b, c) || 1; return [a / l, b / l, c / l, l / (2 * e)]; };
-/** How much sky a point sees: 1 open, 0 deep in a fold. */
-const open = (x, y, z, n, reach = 1, field_ = field) => { let o = 0, w = 0; for (const [s, k] of [[0.006, 0.9], [0.014, 0.8], [0.028, 0.7], [0.05, 0.55], [0.085, 0.4]]) { const t = s * reach; o += k * clamp(field_(x + n[0] * t, y + n[1] * t, z + n[2] * t) / t, 0, 1); w += k; } return clamp(o / w); };
-
+const { grad, open, polygonise } = sculptor(field);
 /** Which bones move this point, and how much: [bone, weight] pairs. 0 trunk 1 head 2 jaw 3 lids, then upper arm, forearm, hand for the right (4-6) and the left (7-9). */
 export function weights(X, y, z) {
   const x = abs(X), k = 0.016, H = min(skull(x, y, z), jawD(x, y, z)), T = trunk(x, y, z), N = neckD(x, y, z), t = clamp(((y - NECK[0][1]) * (NECK[1][1] - NECK[0][1]) + (z - NECK[0][2]) * (NECK[1][2] - NECK[0][2])) / (0.135 ** 2 + 0.023 ** 2)), m = min(H, T, N), eh = exp((m - H) / k), et = exp((m - T) / k), en = exp((m - N) / k), head = (eh + en * step(0.1, 0.9, t)) / (eh + et + en);
@@ -68,19 +60,6 @@ export function bare(X, y, z) {
   const ear = 0.0155 - hypot((x - 0.152) * 0.9, y - 0.011, (z - 0.01) * 1.25), face = min(faceEdge(x, y), -0.058 - z), chest = min(-oval(x, y, 0, -0.281, 0.112, 0.1), 0.0 - z); return max(ear, y > -0.175 ? face : chest);
 }
 const WET = 4, GLOW = 6, GREY = [0.36, 0.33, 0.315], PADS = [0.062, 0.054, 0.056], EAR = [0.12, 0.105, 0.1], GUM = [0.13, 0.012, 0.017];
-
-/** Dense surface: one vertex in every cell the surface crosses, pulled exactly onto it. */
-function polygonise(h = 0.004) {
-  const lo = [-0.58, -0.94, -0.56], n = [Math.ceil(1.16 / h) + 1, Math.ceil(1.2 / h) + 1, Math.ceil(0.82 / h) + 1], [nx, ny, nz] = n, G = new Float32Array(nx * ny * nz).fill(1), id = (i, j, k) => (k * ny + j) * nx + i, B = 8, seen = new Uint8Array(nx * ny * nz);
-  const near = []; for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) if (abs(field(lo[0] + (i + B / 2) * h, lo[1] + (j + B / 2) * h, lo[2] + (k + B / 2) * h)) < B * h * 1.3) near.push([i, j, k]);
-  for (const [i0, j0, k0] of near) for (let k = k0; k <= min(nz - 1, k0 + B); k++) for (let j = j0; j <= min(ny - 1, j0 + B); j++) for (let i = i0; i <= min(nx - 1, i0 + B); i++) { const q = id(i, j, k); if (!seen[q]) { seen[q] = 1; G[q] = field(lo[0] + i * h, lo[1] + j * h, lo[2] + k * h); } }
-  const V = new Int32Array(nx * ny * nz).fill(-1), P = [], I = [], C = [0, 1, nx, nx + 1, nx * ny, nx * ny + 1, nx * ny + nx, nx * ny + nx + 1], EDGE = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
-  const cell = (i, j, k) => { const q = id(i, j, k); if (V[q] >= 0) return V[q]; let x = 0, y = 0, z = 0, c = 0; for (const [a, b] of EDGE) { const u = G[q + C[a]], v = G[q + C[b]]; if (u < 0 === v < 0) continue; const t = u / (u - v); x += (a & 1) + ((b & 1) - (a & 1)) * t; y += ((a >> 1) & 1) + (((b >> 1) & 1) - ((a >> 1) & 1)) * t; z += (a >> 2) + ((b >> 2) - (a >> 2)) * t; c++; }
-    let p = [lo[0] + (i + x / c) * h, lo[1] + (j + y / c) * h, lo[2] + (k + z / c) * h]; for (let s = 0; s < 3; s++) { const g = grad(...p, 0.0008), d = clamp(field(...p) / max(0.5, g[3]), -h, h) * 0.9; p = p.map((v, a) => v - g[a] * d); } V[q] = P.length / 3; P.push(...p); return V[q]; };
-  for (const [i0, j0, k0] of near) for (let k = max(1, k0); k < min(nz - 1, k0 + B); k++) for (let j = max(1, j0); j < min(ny - 1, j0 + B); j++) for (let i = max(1, i0); i < min(nx - 1, i0 + B); i++) { const q = id(i, j, k), s = G[q] < 0;
-    if (s !== G[q + 1] < 0) quad(cell(i, j - 1, k - 1), cell(i, j, k - 1), cell(i, j, k), cell(i, j - 1, k), s); if (s !== G[q + nx] < 0) quad(cell(i - 1, j, k - 1), cell(i - 1, j, k), cell(i, j, k), cell(i, j, k - 1), s); if (s !== G[q + nx * ny] < 0) quad(cell(i - 1, j - 1, k), cell(i, j - 1, k), cell(i, j, k), cell(i - 1, j, k), s); }
-  function quad(a, b, c, d, s) { s ? I.push(a, b, c, a, c, d) : I.push(a, c, b, a, d, c); } return { P: new Float32Array(P), I: new Uint32Array(I) };
-}
 
 /** Eyes, eyelids, teeth, tongue, nails, cord and lantern: the few things that really are separate. Each vertex: position, normal, colour, kind, weights. */
 function extras(level) {
@@ -111,23 +90,14 @@ function extras(level) {
 
 /** Everything a page needs, packed: three meshes (near, far, own arms) and the curved plate for the name. */
 export async function bakeGorilla() {
-  await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready]); const { P, I } = polygonise(), n = P.length / 3, A = 9, attr = new Float32Array(n * A), arm = new Float32Array(n);
+  await ready; const { P, I } = polygonise([-0.58, -0.94, -0.56], [1.16, 1.2, 0.82]), n = P.length / 3, A = 9, attr = new Float32Array(n * A), arm = new Float32Array(n);
   for (let i = 0; i < n; i++) { const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], g = grad(...p), w = weights(...p), of = (f) => w.reduce((s, [b, v]) => s + (f(b) ? v : 0), 0); arm[i] = of((b) => b > 3); attr.set([g[0], g[1], g[2], clamp(bare(...p) * 40, -1, 1), of((b) => b === 1 || b === 2), of((b) => b === 2), arm[i], of((b) => b === 5 || b === 8), of((b) => b === 6 || b === 9)], i * A); }
-  const W = [0.55, 0.55, 0.55, 0.35, 0.25, 0.3, 0.25, 0.25, 0.25], slim = (idx, tris) => MeshoptSimplifier.simplifyWithAttributes(idx, P, 3, attr, A, W, null, tris * 3, 1, ['Prune'])[0];
+  const slim = (idx, tris) => simplify(idx, P, attr, [0.55, 0.55, 0.55, 0.35, 0.25, 0.3, 0.25, 0.25, 0.25], tris);
   const own = []; for (let i = 0; i < I.length; i += 3) if (max(arm[I[i]], arm[I[i + 1]], arm[I[i + 2]]) > 0.3) own.push(I[i], I[i + 1], I[i + 2]);
-  const pack = (idx, ex, keep) => {
-    const remap = new Map(), pos = [], nrm = [], col = [], bi = [], bw = [], index = [];
-    const put = (p, nn, sk, ao, c, kind, w) => { const l = hypot(...nn) || 1; pos.push(...p.map((v) => Math.round(v * 32000)), 0); nrm.push(...nn.map((v) => Math.round((v / l) * 127)), Math.round(ao * 127)); col.push(...c.map((v) => Math.round(sqrt(clamp(v)) * 255)), kind); let left = 255; const q = w.map(([, v], i) => { const e = i === w.length - 1 ? left : min(left, Math.round(v * 255)); left -= e; return e; }); bi.push(...[0, 1, 2].map((i) => w[i]?.[0] ?? w[0][0]), Math.round((clamp(sk * 20, -1, 1) * 0.5 + 0.5) * 255)); bw.push(...[0, 1, 2].map((i) => q[i] ?? 0), 0); };
-    for (const v of idx) { let r = remap.get(v); if (r === undefined) { r = remap.size; remap.set(v, r); const p = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], g = grad(...p, 0.0028).slice(0, 3), x = abs(p[0]), m = mouthD(x, p[1], p[2]), hand = p[1] < -0.6, gum = p[2] > -0.165 && p[2] < -0.05 && x < 0.052 && p[1] < lipY(x) + 0.004 && m < 0.003 && g[1] * (p[1] > lipY(x) - 0.006 ? -1 : 1) > 0.5; put(p, g, gum ? 0.05 : bare(...p), open(...p, g), gum ? GUM : hand ? PADS : x > 0.12 && p[1] > -0.1 ? EAR : GREY, gum ? 2 : 1, weights(...p)); } index.push(r); }
-    if (ex) { const o = pos.length / 4, use = ex.i, at = new Map(); for (let t = 0; t < use.length; t += 3) { const tri = [use[t], use[t + 1], use[t + 2]]; if (keep && !tri.every((v) => keep(ex.w[v]))) continue; for (const v of tri) { let r = at.get(v); if (r === undefined) { r = o + at.size; at.set(v, r); put([ex.p[v * 3], ex.p[v * 3 + 1], ex.p[v * 3 + 2]], [ex.n[v * 3], ex.n[v * 3 + 1], ex.n[v * 3 + 2]], -0.05, 1, [ex.c[v * 3], ex.c[v * 3 + 1], ex.c[v * 3 + 2]], ex.k[v], ex.w[v]); } index.push(r); } } }
-    const ids = new Uint32Array(index), [map, count] = MeshoptEncoder.reorderMesh(ids, true, true), move = (src, T, k) => { const d = new T(count * k); for (let i = 0; i < map.length; i++) if (map[i] < count) for (let j = 0; j < k; j++) d[map[i] * k + j] = src[i * k + j]; return d; };
-    return { nv: count, ni: ids.length, pos: move(pos, Int16Array, 4), nrm: move(nrm, Int8Array, 4), col: move(col, Uint8Array, 4), bi: move(bi, Uint8Array, 4), bw: move(bw, Uint8Array, 4), index: new Uint16Array(ids) };
-  };
-  const E0 = extras(0), meshes = { near: pack(slim(I, 4000), E0), far: pack(slim(I, 1300), extras(1)), own: pack(slim(new Uint32Array(own), 3000), E0, (w) => w[0][0] === 6 || w[0][0] === 9) };
+  const at = (p) => { const g = grad(...p, 0.0028).slice(0, 3), x = abs(p[0]), m = mouthD(x, p[1], p[2]), hand = p[1] < -0.6, gum = p[2] > -0.165 && p[2] < -0.05 && x < 0.052 && p[1] < lipY(x) + 0.004 && m < 0.003 && g[1] * (p[1] > lipY(x) - 0.006 ? -1 : 1) > 0.5; return [g, gum ? 0.05 : bare(...p), open(...p, g), gum ? GUM : hand ? PADS : x > 0.12 && p[1] > -0.1 ? EAR : GREY, gum ? 2 : 1, weights(...p)]; };
+  const E0 = extras(0), meshes = { near: pack(P, slim(I, 4000), at, E0), far: pack(P, slim(I, 1300), at, extras(1)), own: pack(P, slim(new Uint32Array(own), 3000), at, E0, (w) => w[0][0] === 6 || w[0][0] === 9) };
   const plate = []; for (let j = 0; j <= 2; j++) for (let i = 0; i <= 12; i++) { const x = (i / 12 - 0.5) * 0.212, y = -0.231 + (j / 2 - 0.5) * 0.0288; let z = -0.3; for (let k = 0; k < 80; k++) z += max(0, field(x, y, z) - 0.0065) * 0.8; plate.push(x, y, z); }
-  const head = Buffer.from(JSON.stringify({ meshes: Object.fromEntries(Object.entries(meshes).map(([k, m]) => [k, [m.nv, m.ni]])), plate: plate.map((v) => +v.toFixed(5)) })), pad = Buffer.alloc((8 - ((4 + head.length) % 8)) % 8, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad.length);
-  const body = Object.values(meshes).flatMap((m) => { const b = [m.pos, m.nrm, m.col, m.bi, m.bw, m.index].map((a) => Buffer.from(a.buffer, a.byteOffset, a.byteLength)), n = b.reduce((s, v) => s + v.length, 0); return [...b, Buffer.alloc((8 - (n % 8)) % 8)]; });
-  return { data: Buffer.concat([len, head, pad, ...body]), stats: { id: 'gorilla', tris: meshes.near.ni / 3, chunks: Object.keys(meshes).length, detail: Object.entries(meshes).map(([k, m]) => `${k} ${m.ni / 3} tris ${m.nv} verts`).join(', ') } };
+  return bundle('gorilla', meshes, { plate: plate.map((v) => +v.toFixed(5)) });
 }
 
 /** The face, painted flat from the front, 26 cm square: x to the right, y up. Greys only. */

@@ -1,6 +1,8 @@
 // Procedural, tileable 256x256 textures packed into one array texture (single world material).
 import { rng } from '../shared/math.js'; import { paintFace } from './gorilla.js';
-export const TEX = 256, LAYERS = 27;
+/** Steepest slope of the Hush's hide that the texture can hold. */
+export const HIDE_SLOPE = 60;
+export const TEX = 256, LAYERS = 29;
 const smooth = (t) => t * t * (3 - 2 * t);
 function noise(seed, per) { const r = rng(seed), g = Array.from({ length: per * per }, r); return (x, y) => { x = (x * per) % per; y = (y * per) % per; const X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y), X1 = (X + 1) % per, Y1 = (Y + 1) % per; return (g[Y * per + X] * (1 - a) + g[Y * per + X1] * a) * (1 - b) + (g[Y1 * per + X] * (1 - a) + g[Y1 * per + X1] * a) * b; }; }
 const fbm = (seed, base = 4, oct = 4) => { const n = Array.from({ length: oct }, (_, i) => noise(seed + i * 71, base << i)); return (x, y) => { let s = 0, a = 0.5, t = 0; for (const f of n) { s += f(x, y) * a; t += a; a *= 0.55; } return s / t; }; };
@@ -49,9 +51,18 @@ export function makeTextures() {
       const g = Math.max(line(x, 3, 0.006), line(y, 3, 0.006)), hole = S((x * 1.7) % 1, (y * 1.7) % 1) > 0.86 ? 0.72 : 1, q = D((x + 0.37) % 1, (y + 0.61) % 1), ring = clamp(1 - Math.abs(q - 0.63) * 34); return mul(mix(mul([0.8, 0.77, 0.63], hole), [0.5, 0.37, 0.18], ring * 0.8 + clamp((q - 0.6) * 6) * 0.5), (0.86 + 0.1 * B(x, y)) * (1 - 0.55 * g)); },
     (x, y) => { const c = mix([0.43, 0.375, 0.225], [0.6, 0.535, 0.345], 0.25 + 0.5 * S(x, y) + 0.25 * C(x, y)); return mul(mix(c, [0.25, 0.205, 0.12], clamp((D((x + 0.2) % 1, y) - 0.5) * 3.2) * 0.7), 0.88 + 0.2 * A(x, y)); }, // damp carpet
     (x, y) => { const i = Math.floor(x * 8), j = Math.floor(y * 8), g = Math.max(line(x, 8, 0.0045), line(y, 8, 0.0045)); return mix(mul([0.8, 0.9, 0.89], 0.9 + 0.12 * noise0(i * 17 + j * 31) + 0.05 * B(x, y)), [0.46, 0.62, 0.62], g * 0.85); }, // pool tile
+    (() => { // the Hush. Relief, dried and wrinkled (its slopes are added below), and in the next layer the veins under the skin and cracks in the bone
+      const enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055), W1 = fbm(411, 6, 4), W2 = fbm(431, 12, 3), VE = fbm(457, 5, 4), ridge = (v) => 1 - Math.abs(v * 2 - 1);
+      return (x, y) => { const sx = x + (A(x, y) - 0.5) * 0.12, a = ridge(W1((sx % 1 + 1) % 1, y)), b = ridge(W2((x * 2) % 1, y)), rel = clamp(0.62 * a ** 2.2 + 0.3 * b ** 1.6 + 0.16 * S(x, y) - 0.12), l = Math.abs(VE(x, y) - 0.5), l2 = Math.abs(W2((x + 0.31) % 1, (y + 0.17) % 1) - 0.5), vein = Math.max(clamp(1 - l / 0.0125), 0.7 * clamp(1 - l2 / 0.01) * clamp((D(x, y) - 0.45) * 6)); return [enc(rel), vein, 0]; };
+    })(),
+    () => [0, 0, 0],
   ];
   const out = new Uint8Array(TEX * TEX * 3 * LAYERS); let o = 0;
   for (const f of L) for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) for (const v of f((x + 0.5) / TEX, (y + 0.5) / TEX)) out[o++] = Math.round(clamp(v) * 255);
+  { // all the Hush's hide needs in one look-up: relief, which way each spot leans, and (from the last layer, which the page folds in as a fourth channel) the veins
+    const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), N = TEX * TEX * 3, L0 = (LAYERS - 2) * N, L1 = (LAYERS - 1) * N, H = new Float32Array(TEX * TEX); for (let i = 0; i < TEX * TEX; i++) { H[i] = lin(out[L0 + i * 3] / 255); out[L1 + i * 3] = out[L0 + i * 3 + 1]; }
+    const at = (x, y) => H[((y + TEX) % TEX) * TEX + ((x + TEX) % TEX)], k = (a, b) => Math.round(clamp(0.5 + (((a - b) * TEX) / 2) / HIDE_SLOPE) * 255); for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) { const i = (y * TEX + x) * 3; out[L0 + i + 1] = k(at(x + 1, y), at(x - 1, y)); out[L0 + i + 2] = k(at(x, y + 1), at(x, y - 1)); }
+  }
   return out;
 }
 const noise0 = (i) => { const s = Math.sin(i * 127.1 + 3.3) * 43758.5; return s - Math.floor(s); };

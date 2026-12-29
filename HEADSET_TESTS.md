@@ -27,6 +27,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The kill reads well up close: splitting neck, hanging spine, spurts, pools and handprints, without dropping frames
 - [ ] Being held is frightening, not nauseating
 
+- [ ] The Hush up close: 72 FPS holds while it grabs you; its own arms and talons look right to whoever plays it; elbows do not get in the way of the view
 - [ ] The gorilla looks right up close: fur, face, chest name, blinking, and the mouth moving with voice; your own arms feel the right thickness
 - [ ] Shoulders, elbows and wrists bend smoothly in the mirror: arms straight up, hands behind you, palms turned right over
 - [ ] The lobby mirror has proper depth in both eyes and follows your head and hands without lag

@@ -1,7 +1,7 @@
 // Level rendering. One material and one array texture for the entire map, one draw per visible chunk.
 import * as THREE from 'three';
 import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shared/mapkit.js';
-const TEX = 256, LAYERS = 27, MAXL = 4;
+const TEX = 256, LAYERS = 28, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
   uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 }, uMist: { value: 0 },
@@ -69,14 +69,25 @@ export const apeMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${HEAD}${MIRV}
   vec4 R0,R1,R2; int row; vec4 tex(int x){ return texelFetch(uBones,ivec2(x,row),0); } void add(float b,float w){ if(w<=0.) return; int x=int(b+.5)*3; R0+=w*tex(x); R1+=w*tex(x+1); R2+=w*tex(x+2); }
   vec3 at(int b,vec3 p){ vec4 q=vec4(p,1.); return vec3(dot(tex(b*3),q),dot(tex(b*3+1),q),dot(tex(b*3+2),q)); }
-  void main(){ row=int(iRow+.5); R0=R1=R2=vec4(0.); add(bi.x,bw.x); add(bi.y,bw.y); add(bi.z,bw.z); vec3 p=position*1.02396875; vec4 q=vec4(p,1.),x=tex(32); vT=tex(30); vF=tex(31); vec4 w=vec4(dot(R0,q),dot(R1,q),dot(R2,q),1.);
-    vec3 n=vec3(dot(R0.xyz,nrm.xyz),dot(R1.xyz,nrm.xyz),dot(R2.xyz,nrm.xyz)); vec3 isH=step(.5,bi.xyz)*step(bi.xyz,vec3(3.5)),isA=step(3.5,bi.xyz); float wh=dot(isH,bw.xyz),wa=dot(isA,bw.xyz),raw=0.;
+  void main(){ row=int(iRow+.5); R0=R1=R2=vec4(0.); add(bi.x,bw.x); add(bi.y,bw.y); add(bi.z,bw.z); vec3 p=position*1.02396875; vec4 q=vec4(p,1.),x=tex(47); vT=tex(45); vF=tex(46); vec4 w=vec4(dot(R0,q),dot(R1,q),dot(R2,q),1.);
+    vec3 n=vec3(dot(R0.xyz,nrm.xyz),dot(R1.xyz,nrm.xyz),dot(R2.xyz,nrm.xyz)); vec3 isH=step(.5,bi.xyz)*step(bi.xyz,vec3(3.5)),isA=step(3.5,bi.xyz);
+#ifdef HUSH
+    isA*=1.-step(9.5,bi.xyz)*step(bi.xyz,vec3(10.5));
+    const vec3 SH=vec3(.225,-.12,.16);
+#else
+    const vec3 SH=vec3(.19,-.19,.005);
+#endif
+    float wh=dot(isH,bw.xyz),wa=dot(isA,bw.xyz),raw=0.;
     if(x.x>0.) w.xyz=mix(w.xyz,mix(at(0,vec3(0.,-.16,.055)),at(1,vec3(0.,-.045,.035)),wh),x.x*4.*wh*(1.-wh));
     #ifdef OWN
-    if(wa<.3){ w.xyz=at(p.x>0.?4:7,vec3(p.x>0.?.19:-.19,-.19,.005)); }
+    if(wa<.3){ w.xyz=at(p.x>0.?4:7,vec3(p.x>0.?SH.x:-SH.x,SH.yz)); }
 #endif
     raw=x.y*smoothstep(.45,1.,4.*wh*(1.-wh))*.62; if(vF.w>1.5){ if(wh>=.5){ w.xyz=at(0,vec3(0.,-.115,.05)); raw=1.; } } else if(vF.w>.5){ if(wh<.5){ w.xyz=at(1,vec3(0.,-.1,.05)); raw=1.; } }
-    w=modelMatrix*w; vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vP=p; vQ=nrm.xyz; vC=col.rgb*col.rgb; vS=vec4((bi.w/255.*2.-1.)*.05,nrm.w,col.a*255.,raw);
+    w=modelMatrix*w; vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vP=p; vQ=nrm.xyz; vC=col.rgb*col.rgb; 
+#ifdef HUSH
+    raw=clamp(.5+.62*sin(p.x*31.+2.1*sin(p.y*23.+1.)+p.z*9.)*sin(p.z*27.+1.7*sin(p.x*19.)+p.y*13.),0.,1.); // blotches
+#endif
+    vS=vec4((bi.w/255.*2.-1.)*.05,nrm.w,col.a*255.,raw);
 #ifdef MIRROR
     vM=vW; vW.z=2.*uMirZ-vW.z; vN.z=-vN.z;
 #endif
@@ -93,9 +104,32 @@ export const apeMat = new THREE.ShaderMaterial({
   #include <colorspace_fragment>
   }`,
 });
+/** The Hush: the same skinning, its own surface. Hide stretched over bone, relief from the texture, wet in places, embers in the sockets and something still alight behind its ribs. */
+export const hushMat = new THREE.ShaderMaterial({
+  defines: { HUSH: 1 }, uniforms: U, vertexShader: apeMat.vertexShader, fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${FRAG}${MIRF}
+  void main(){ glass(); float k=vS.z; if(k>5.){ float q=max(dot(normalize(vN),normalize(uEye-vW)),0.); gl_FragColor=finish(vF.rgb*(.5+3.2*q*q*q)+vec3(.9,.5,.2)*vF.r*q*q*q*q*q*q,vW); } else {
+      vec3 n=normalize(vN),v=normalize(uEye-vW),b=abs(vQ)+.08*sin(vP.yzx*vec3(151.,117.,133.)+vP.zxy*71.),P=vP*4.6,X=dFdx(P),Y=dFdy(P); vec2 u=P.xy,ux=X.xy,uy=Y.xy; if(b.y*.9>max(b.x,b.z)){ u=P.xz+.71; ux=X.xz; uy=Y.xz; } else if(b.x>b.z){ u=P.zy+.37; ux=X.zy; uy=Y.zy; }
+      vec4 Z=textureGrad(uTex,vec3(u,27.),ux,uy); vec3 T=vec3(Z.r,Z.a,vS.w),c,hot=vec3(0.); float ao=vS.y*vS.y,wet; // relief, veins or cracks, blotches
+      if(k>2.5){ wet=k>3.5?1.:.22; c=vC*(k>3.5?1.:.4+T.r); }
+      else { float bone=smoothstep(-.0024,.0024,vS.x+(T.b-.45)*.007),cave=clamp(k-1.,0.,1.);
+        vec3 skin=mix(vec3(.0125,.009,.0125),vec3(.052,.034,.037),T.b*T.b); skin=mix(skin,vec3(.115,.055,.05),.5*smoothstep(.82,1.,vS.y)*(.25+.75*T.b)); skin=mix(skin*(.35+1.2*T.r),vec3(.045,.003,.01),T.g*.75);
+        vec3 bn=vC*(.42+.95*T.r); bn=mix(bn,vC*.09,T.g*.9); bn=mix(bn,vec3(.1,.036,.02),.75*(1.-ao)*(.5+.5*T.b)); c=mix(skin,bn,bone)*(.16+.84*ao); c=mix(c,vC*(.35+1.1*T.r),cave); wet=mix(mix(.26,.07,bone)*(.4+T.r),.85,cave);
+        if(cave>.01){ float z=.5+.5*sin(uTime*2.6); z*=z*z; hot=vF.rgb*cave*cave*(.012+.085*(1.-ao))*(.5+T.r)*(.55+.45*z*z); }
+        vec3 e=vec3(abs(vP.x),vP.yz)-vec3(.05,.0175,-.066); float q=dot(e,e); if(q<.006){ c*=mix(.05,1.,smoothstep(.0004,.0019,dot(e*e,vec3(1.,1.,.32)))); hot+=vF.rgb*(.5*exp(-q*5200.)+.055*exp(-q*900.)); } }
+      vec3 to=uEye-vW; float away=dot(to,to); vec3 dx=dFdx(vW),dy=dFdy(vW); if(k<3.5&&away<14.){ vec3 r1=cross(dy,n),r2=cross(n,dx); vec2 sl=(pow(Z.gb,vec2(.4167))*1.055-.555)*120.; float hu=sl.x,hv=sl.y,hx=.0042*(hu*ux.x+hv*ux.y),hy=.0042*(hu*uy.x+hv*uy.y),det=dot(dx,r1); n=normalize(abs(det)*n-sign(det)*(hx*r1+hy*r2)); }
+      float gore=vT.w; if(gore>.01){ float q=1.55*texture(uTex,vec3(vP.xy*1.3+vP.z*vec2(.9,.4),4.)).g+.5*texture(uTex,vec3(vP.zy*2.9+vP.x,4.)).g+.3; q=smoothstep(.95-gore,1.1-gore,clamp(q,0.,1.)); c=mix(c,vec3(.15,.003,.005)*(.4+.8*T.r),q*.92); wet=max(wet,q*.55); }
+      vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP))
+#ifdef OWN
+        *.55
+#endif
+        ; float rim=1.-max(dot(n,v),0.); c=c*l+vec3(.05,.052,.066)*l*rim*rim*rim*ao;
+      { vec3 t=uLampP-vW; float d=length(t); vec3 g=normalize(v+t/d); float s=max(dot(n,g),0.); s*=s; s*=s; s*=s; float s4=s*s; s4*=s4; s=s4*s*s+.14*s; c+=wet*s*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.25); } gl_FragColor=finish(c+hot,vW); }
+  #include <colorspace_fragment>
+  }`,
+});
 /** The same materials for what is seen in a looking-glass. uEye is the reflected eye, so fog and shine come out right. */
-const mirU = { ...U, uEye: { value: new THREE.Vector3() }, uMir: { value: new THREE.Vector4() }, uMirZ: { value: 0 } }, behind = (m) => { const c = new THREE.ShaderMaterial({ defines: { MIRROR: 1 }, uniforms: mirU, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }); c.forceSinglePass = true; return c; };
-export const worldMirror = behind(worldMat), dynMirror = behind(dynMat), apeMirror = behind(apeMat), apeOwn = new THREE.ShaderMaterial({ defines: { OWN: 1 }, uniforms: U, vertexShader: apeMat.vertexShader, fragmentShader: apeMat.fragmentShader });
+const mirU = { ...U, uEye: { value: new THREE.Vector3() }, uMir: { value: new THREE.Vector4() }, uMirZ: { value: 0 } }, behind = (m) => { const c = new THREE.ShaderMaterial({ defines: { ...m.defines, MIRROR: 1 }, uniforms: mirU, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }); c.forceSinglePass = true; return c; };
+export const worldMirror = behind(worldMat), dynMirror = behind(dynMat), apeMirror = behind(apeMat), own = (m) => new THREE.ShaderMaterial({ defines: { ...m.defines, OWN: 1 }, uniforms: U, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }), apeOwn = own(apeMat), hushMirror = behind(hushMat), hushOwn = own(hushMat);
 /** Names across chests: one row each in an atlas, lit like everything else so they do not give anyone away in the dark. */
 export const nameMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `attribute float iRow; uniform vec3 uAmb; varying vec3 vL,vW,vN; varying vec2 vU; ${HEAD}${MIRV}
   void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vU=vec2(uv.x,1.-(iRow+1.-uv.y)/16.);
@@ -138,7 +172,7 @@ const waterMat = new THREE.ShaderMaterial({ uniforms: { ...U, uWater }, transpar
 const files = {};
 export const prefetch = (id) => (files[id] ??= fetch(`/${id}.bin?v=${__BUILD__}`).then((r) => { if (!r.ok) throw new Error(`Could not load ${id}`); return r.arrayBuffer(); }).catch((e) => { delete files[id]; throw e; }));
 export async function loadTextures(renderer) {
-  const src = new Uint8Array(await prefetch('textures')), n = TEX * TEX * LAYERS, px = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { px[i * 4] = src[i * 3]; px[i * 4 + 1] = src[i * 3 + 1]; px[i * 4 + 2] = src[i * 3 + 2]; px[i * 4 + 3] = 255; }
+  const src = new Uint8Array(await prefetch('textures')), n = TEX * TEX * LAYERS, px = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { px[i * 4] = src[i * 3]; px[i * 4 + 1] = src[i * 3 + 1]; px[i * 4 + 2] = src[i * 3 + 2]; px[i * 4 + 3] = 255; } for (let i = 0, a = TEX * TEX * (LAYERS - 1), v = TEX * TEX * LAYERS * 3; i < TEX * TEX; i++) px[(a + i) * 4 + 3] = src[v + i * 3]; // the Hush's veins travel in a layer of their own
   const t = new THREE.DataArrayTexture(px, TEX, TEX, LAYERS); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true; U.uTex.value = t; renderer.initTexture(t);
 }
 
@@ -160,7 +194,7 @@ export class LevelView {
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => m.geometry && m.geometry.dispose()); this.group = null; }
   /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */
   update(dt, eye, q, flash) {
-    if (!this.group) return; this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? 0.17 : 0; // thick fog is part of the game: the same for everyone, however fast their headset
+    if (!this.group) return; this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? (M.thick ? 0.17 : 0.12) : 0; // thick fog is part of the game: the same for everyone, however fast their headset
     U.uFog.value.setRGB(...(M ? M.fog : this.meta.fog)); if (M) U.uFog.value.multiplyScalar(0.16 + 0.84 * this.power); U.uTime.value = this.t;
     for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < (m.userData.near ? 7 + 6 * q : M ? far * 1.25 : far); // clutter is only drawn close by
     for (let g = 0; g < 3; g++) {
