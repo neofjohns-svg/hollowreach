@@ -1,6 +1,6 @@
 // Gorillas and the Hush: one smooth skin each over a handful of bones, in two or three draws. The skins are sculpted by scripts/gorilla.js and scripts/hush.js.
-import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, HUSH, elbow } from '../shared/ape.js'; import { HUSHES } from '../shared/rules.js';
-export const WIDE = 48; const ROWS = 40, INFO = 45, v3 = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+import * as THREE from 'three'; import { apeMat, apeMirror, apeOwn, apeThrough, hushMat, hushMirror, hushOwn, hushThrough, U } from './world.js'; import { REST, NB, ARM, HUSH, HAND, elbow } from '../shared/ape.js'; import { HUSHES } from '../shared/rules.js';
+export const WIDE = 84; const ROWS = 40, INFO = 45, v3 = (a) => new THREE.Vector3(...a), X = new THREE.Vector3(1, 0, 0), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 const m = new THREE.Matrix4(), n = new THREE.Matrix4(), inv = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), qi = new THREE.Quaternion(), a = new THREE.Vector3(), b = new THREE.Vector3(), t = new THREE.Vector3(), hl = new THREE.Vector3();
 /** Angle that turns u into w about the axis. */
 const turn = (u, w, axis) => Math.atan2(t.crossVectors(u, w).dot(axis), u.dot(w));
@@ -8,6 +8,8 @@ const frame = (x, y) => new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().
 /** The arm at rest, and what never changes about it. */
 const sides = (R) => [1, -1].map((s) => { const f = ([x, y, z]) => v3([x * s, y, z]), S = f(R.S), E = f(R.E), H = f(R.H), u = f(R.dU), d = f(R.dF), px = new THREE.Vector3().crossVectors(H.clone().sub(S), f(R.pole)).normalize(), lateral = flat(X, d); return { s, S, E, H, u, d, px, hand: turn(px, lateral, d), foreInv: frame(px, d).transpose() }; });
 const APE = { sides: sides(REST), arm: ARM }, BEAST = { sides: sides(HUSH), arm: HUSH.arm, to: HUSH.to }, eye = new THREE.Vector3(0, REST.eye[1], REST.eye[2]), jaw = v3(REST.J), maw = v3(HUSH.J), ribs = v3(HUSH.ribs), size = new THREE.Vector3();
+/** Where a finger bends, in the rest pose, for each side: [right, left]. */
+const DIGITS = [1, -1].map((s) => HAND.digits.map((d) => { const f = (p) => new THREE.Vector3(REST.H[0] * s + p[0] * s, REST.H[1] + p[1], REST.H[2] + p[2]); return { root: f(d.root), mid: f(d.mid), axis: new THREE.Vector3(d.axis[0], d.axis[1] * s, d.axis[2] * s), bend: d.bend }; })), LIMP = [[0.35, 0.45, 0.5], [0.35, 0.4, 0.55]], m2 = new THREE.Matrix4();
 /** What M does, but about the point c. */
 const about = (M, c) => M.setPosition(c).multiply(n.makeTranslation(-c.x, -c.y, -c.z));
 /** Rotation r about `from`, stretched k times along `along`, then moved so that `from` lands on `to`. */
@@ -26,13 +28,15 @@ export class Apes {
   /** Where a gorilla is to be drawn. A player's own head and body exist only in the glass. seen: through walls as well. */
   show(row, far, self, K = this, seen = false) { if (!K?.near) return; const put = (S) => { S.rows.setX(S.n++, row); }; if (self) put(K.own); else { put(far ? K.far : K.near); if (seen) put(K.thru); } if (this.glass && K.nearM) put(far && !self ? K.farM : K.nearM); }
   bone(row, i, M) { const e = M.elements, o = (row * WIDE + i * 3) * 4, D = this.data; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) D[o + r * 4 + c] = e[c * 4 + r]; }
-  /** One gorilla. trunk, head: matrices from the rest pose to the world. hands: [left, right] {p, q}. off: what is missing (see apeMat). pull: { hips, thin, waist, arms: [left, right] } while something other than the head is being torn. Returns its row, or -1 when the page is full. */
-  pose({ trunk, head, hands, open = 0, shut = 0, tint, flame, glow, gore = 0, off = 0, pinch = 0, split = 0, pull = null }) {
+  /** One gorilla. trunk, head: matrices from the rest pose to the world. hands: [left, right] {p, q}. fingers: [left, right], see fist. off: what is missing (see apeMat). pull: { hips, thin, waist, arms: [left, right] } while something other than the head is being torn. Returns its row, or -1 when the page is full. */
+  pose({ trunk, head, hands, open = 0, shut = 0, tint, flame, glow, gore = 0, off = 0, pinch = 0, split = 0, pull = null, fingers = LIMP }) {
     if (this.n >= ROWS) return -1; const row = this.n++; this.bone(row, 0, trunk); this.bone(row, 1, head); if (pull) { this.bone(row, 10, pull.hips || trunk); this.data.set([pull.thin || 0, pull.waist || 0, pull.arms?.[1] || 0, pull.arms?.[0] || 0], (row * WIDE + 44) * 4); }
     this.bone(row, 2, m.makeRotationX((REST.gape + 0.045) * (1 - Math.min(1, open * 3)) + Math.min(1, open * 3) * (REST.gape - 0.46 * open)).setPosition(jaw).multiply(n.makeTranslation(-jaw.x, -jaw.y, -jaw.z)).premultiply(head)); this.bone(row, 3, m.makeRotationX(-0.3 - 0.88 * shut).setPosition(eye).multiply(n.makeTranslation(-eye.x, -eye.y, -eye.z)).premultiply(head));
-    if (hands) this.arms(row, APE, hands, trunk); else for (let i = 4; i < NB; i++) this.bone(row, i, trunk);
+    if (hands) { this.arms(row, APE, hands, trunk); for (const k of [0, 1]) this.fist(row, k, APE.sides[k].last, fingers[1 - k]); } else { for (let i = 4; i < NB; i++) this.bone(row, i, trunk); for (let i = 0; i < 12; i++) this.bone(row, HAND.first + i, trunk); }
     return this.info(row, tint, gore, flame, glow, off, pinch, split, pull ? 1 : 0);
   }
+  /** Bend the fingers of one hand (side 0 right, 1 left): how far each is closed, 0..1, [thumb, index, the broad one]. */
+  fist(row, side, hand, closed) { DIGITS[side].forEach((d, i) => { const c = closed[i], at = HAND.first + side * 6 + i * 2; about(m2.makeRotationAxis(d.axis, d.bend[0] * c), d.root).premultiply(hand); this.bone(row, at, m2); this.bone(row, at + 1, about(m.makeRotationAxis(d.axis, d.bend[1] * c), d.mid).premultiply(m2)); }); }
   info(row, tint, gore, flame, glow, off = 0, pinch = 0, split = 0, torn = 0) { this.data.set([tint[0], tint[1], tint[2], gore, flame[0] * glow, flame[1] * glow, flame[2] * glow, off, pinch, split, torn, 0], (row * WIDE + INFO) * 4); return row; }
   arms(row, rig, hands, trunk) { inv.copy(trunk).invert(); trunk.decompose(t, qi, size); qi.normalize().invert(); for (const A of rig.sides) this.arm(row, A.s > 0 ? 4 : 7, A, hands[A.s > 0 ? 1 : 0], trunk, rig); }
   /** The Hush. open 0..1: how far its mouth is; breath -1..1: how full its chest; curl [left, right] in radians: how far its fingers close. */

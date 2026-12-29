@@ -36,7 +36,7 @@ export class Room {
   // ---------------------------------------------------------------- membership
   add(conn) {
     let slot = 0; while (this.members.has(slot)) slot++;
-    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
+    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, fists: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
     if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; this._bench(m); } else this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
     this.sync(); if (this.obj) this.sendObj(m); return m;
@@ -112,7 +112,7 @@ export class Room {
   onPose(m, p) {
     if (p.epoch !== m.epoch) return; const now = this.now;
     if (m.role !== 'ghost' && !m.alive) return;
-    if (m.held) { this._carry(m, p.body); return; } // where they are is up to the hand that has them
+    if (m.held) { m.fists = p.fists; this._carry(m, p.body); return; } // where they are is up to the hand that has them
     if (m.role !== 'ghost') {
       const why = m.v.check(p.body, now, this.doorTest && ((a, b) => this.doorState.some((s, i) => !s.open && s.closedAt && now - s.closedAt > 1200 && this.doorTest(i, a, b))));
       if (why) {
@@ -124,7 +124,7 @@ export class Room {
     if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 4.5) { // still locked in the lair
       m.epoch = (m.epoch + 1) & 255; m.v.reset(m.lair, now); this.send(m, { t: 'correct', pos: m.lair, epoch: m.epoch, why: 'lair' }); return;
     }
-    m.body = p.body; m.flags = p.flags & (CLIENT_FLAGS | (m.holding ? F_TEAR : 0) | (m.role === 'runner' ? F_LIGHT : 0)); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
+    m.body = p.body; m.fists = p.fists; m.flags = p.flags & (CLIENT_FLAGS | (m.holding ? F_TEAR : 0) | (m.role === 'runner' ? F_LIGHT : 0)); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
   }
   onVoice(m, data) {
     if (m.gagged || !m.body) return; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1);
@@ -270,7 +270,7 @@ export class Room {
   }
   snapshot(now) {
     let doors = 0; this.doorState.forEach((s, i) => { if (s.open) doors |= 1 << i; });
-    const list = this.all.filter((m) => m.body && m.connected).map((m) => ({ slot: m.slot, body: m.body, m, flags: m.flags | (now < m.boostUntil ? F_BOOST : 0) | (m.role === 'ghost' ? F_GHOST : 0) | (this.obj && this.obj.cells.some((c) => c.by === m.slot) ? F_CARRY : 0) })).concat(this.dummies ? this.dummies.snap() : []);
+    const list = this.all.filter((m) => m.body && m.connected).map((m) => ({ slot: m.slot, body: m.body, m, fists: m.fists, flags: m.flags | (now < m.boostUntil ? F_BOOST : 0) | (m.role === 'ghost' ? F_GHOST : 0) | (this.obj && this.obj.cells.some((c) => c.by === m.slot) ? F_CARRY : 0) })).concat(this.dummies ? this.dummies.snap() : []);
     const show = this.inRound && revealed(now + 400, this.huntAt) + revealed(now, this.huntAt) > 0; // everyone, however far off, and a moment early
     for (const m of this.all) {
       if (!m.conn) continue; const ghost = m.role === 'ghost';

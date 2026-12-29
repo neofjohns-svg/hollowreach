@@ -1,7 +1,7 @@
 // The gorilla, sculpted as one continuous surface: a distance field (muscles melted into each other), turned into a single mesh, with bone weights,
 // soft shadows and a painted face worked out from the same field. Rest pose: head centre at the origin, facing -z, arms down, mouth a little open.
 import * as THREE from 'three'; import { rng } from '../shared/math.js'; import { clamp, step, mix, smin, carve, ell, limb, sculptor, ready, simplify, pack, bundle } from './sculpt.js';
-import { REST, NB, armPole } from '../shared/ape.js';
+import { REST, NB, HAND, armPole } from '../shared/ape.js';
 const { S: SH, E: EL, H: HA, J: JH, gape, lip, eye: EYE } = REST, { max, min, abs, hypot, exp, cos, sin } = Math;
 const cg = cos(gape), sg = sin(gape);
 /** Height of the lip line; the corners of the mouth turn down. */
@@ -33,10 +33,15 @@ const along = (a, b, t, o = [0, 0, 0]) => [0, 1, 2].map((i) => mix(a[i], b[i], t
 const TRI = [along(SH, EL, 0.12, pole.map((v) => v * 0.014)), along(SH, EL, 0.82, pole.map((v) => v * 0.01))], BIC = [along(SH, EL, 0.18, pole.map((v) => -v * 0.016)), along(SH, EL, 0.8, pole.map((v) => -v * 0.008))], WR = along(EL, HA, 0.925);
 const upperD = (x, y, z) => { let d = limb(x, y, z, SH, EL, [0.06, 0.064, 0.063, 0.057, 0.052]); d = smin(d, limb(x, y, z, ...TRI, [0.05, 0.056, 0.042]), 0.03); d = smin(d, limb(x, y, z, ...BIC, [0.044, 0.053, 0.04]), 0.03); return smin(d, ell(x, y, z, SH[0] + 0.01, SH[1] - 0.006, SH[2] + 0.012, 0.076, 0.077, 0.075), 0.045); };
 const foreD = (x, y, z) => limb(x, y, z, EL, WR, [0.053, 0.0635, 0.065, 0.059, 0.052, 0.0475, 0.034]);
-export const FINGERS = [[-0.035, 0.066], [-0.0118, 0.079], [0.0118, 0.075], [0.035, 0.059]].map(([x, l]) => [[x, 0.004, -0.026], [x * 1.26, 0.0085, -0.036 - l * 0.52], [x * 1.42, -0.0075, -0.036 - l]]), THUMB = [[-0.03, -0.001, 0.014], [-0.063, -0.002, -0.017], [-0.069, -0.009, -0.049]];
+const [THUMB, ...FINGERS] = HAND.digits, digitD = (x, y, z, d) => smin(limb(x, y, z, d.root, d.mid, [d.r[0], d.r[1]]), limb(x, y, z, d.mid, d.tip, [d.r[1], d.r[2]]), 0.004), palmD = (x, y, z) => smin(ell(x, y, z, 0.001, 0.003, 0.004, 0.047, 0.0235, 0.053), limb(x, y, z, [-0.031, 0.0045, -0.029], [0.033, 0.0045, -0.028], [0.0165, 0.0175, 0.0165]), 0.02);
 function handD(x, y, z) { // measured from the middle of the right hand, palm down, thumb towards the body
-  x -= HA[0]; y -= HA[1]; z -= HA[2]; if (x * x + y * y + z * z > 0.09) return hypot(x, y, z) - 0.15; let d = ell(x, y, z, 0.001, 0.003, 0.004, 0.047, 0.0235, 0.053); d = smin(d, limb(x, y, z, [-0.033, 0.0055, -0.029], [0.034, 0.005, -0.026], [0.0155, 0.0165, 0.0155]), 0.02);
-  let f = 9; for (const [a, b, c] of FINGERS) f = smin(f, smin(limb(x, y, z, a, b, [0.0138, 0.0127]), limb(x, y, z, b, c, [0.0127, 0.0102]), 0.004), 0.003); d = smin(d, f, 0.011); return smin(d, smin(limb(x, y, z, THUMB[0], THUMB[1], [0.0165, 0.0138]), limb(x, y, z, THUMB[1], THUMB[2], [0.0138, 0.0108]), 0.005), 0.014);
+  x -= HA[0]; y -= HA[1]; z -= HA[2]; if (x * x + y * y + z * z > 0.09) return hypot(x, y, z) - 0.15;
+  return smin(smin(palmD(x, y, z), smin(digitD(x, y, z, FINGERS[0]), digitD(x, y, z, FINGERS[1]), 0.0025), 0.01), digitD(x, y, z, THUMB), 0.013);
+}
+/** How far a point of the right hand belongs to its fingers: [bone, share] for each joint that has a say; the rest is palm. */
+function digits(x, y, z) {
+  const past = (a, b, l) => { const d = b.map((v, i) => v - a[i]), n = hypot(...d); return step(-l, l, ((x - a[0]) * d[0] + (y - a[1]) * d[1] + (z - a[2]) * d[2]) / n); }, D = HAND.digits.map((d) => digitD(x, y, z, d)), thumb = 1 / (1 + exp(clamp((D[0] - min(D[1], D[2], palmD(x, y, z))) / 0.0035, -30, 30))), e = [exp(-(D[1] - min(D[1], D[2])) / 0.003), exp(-(D[2] - min(D[1], D[2])) / 0.003)], out = [];
+  HAND.digits.forEach((d, i) => { const share = i ? ((1 - thumb) * e[i - 1]) / (e[0] + e[1]) : thumb, a = past(d.root, d.mid, 0.0115), b = past(d.mid, d.tip.map((v, k) => v + d.mid[k] - d.root[k]), 0.008); out.push([HAND.first + i * 2, share * a * (1 - b)], [HAND.first + i * 2 + 1, share * a * b]); }); return out;
 }
 /** Distance to the whole gorilla. */
 export function field(X, y, z) {
@@ -44,12 +49,12 @@ export function field(X, y, z) {
   let a = upperD(x, y, z); a = smin(a, foreD(x, y, z), 0.035); a = smin(a, handD(x, y, z), 0.026); return smin(d, a, 0.05);
 }
 const { grad, open, polygonise } = sculptor(field);
-/** Which bones move this point, and how much: [bone, weight] pairs. 0 trunk 1 head 2 jaw 3 lids, then upper arm, forearm, hand for the right (4-6) and the left (7-9). */
+/** Which bones move this point, and how much: [bone, weight] pairs. 0 trunk 1 head 2 jaw 3 lids, then upper arm, forearm, hand for the right (4-6) and the left (7-9), then the fingers, see HAND. */
 export function weights(X, y, z) {
   const x = abs(X), k = 0.016, H = min(skull(x, y, z), jawD(x, y, z)), T = trunk(x, y, z), N = neckD(x, y, z), t = clamp(((y - NECK[0][1]) * (NECK[1][1] - NECK[0][1]) + (z - NECK[0][2]) * (NECK[1][2] - NECK[0][2])) / (0.135 ** 2 + 0.023 ** 2)), m = min(H, T, N), eh = exp((m - H) / k), et = exp((m - T) / k), en = exp((m - N) / k), head = (eh + en * step(0.1, 0.9, t)) / (eh + et + en);
   const A = min(upperD(x, y, z), foreD(x, y, z), handD(x, y, z)), arm = 1 / (1 + exp(clamp((A - min(m)) / 0.019, -30, 30))), nx = dirU[0] + dirF[0], ny = dirU[1] + dirF[1], nz = dirU[2] + dirF[2], nl = hypot(nx, ny, nz), fore = step(-0.09, 0.09, ((x - EL[0]) * nx + (y - EL[1]) * ny + (z - EL[2]) * nz) / nl), hand = step(-0.1, -0.022, (x - HA[0]) * dirF[0] + (y - HA[1]) * dirF[1] + (z - HA[2]) * dirF[2]);
   const wide = 0.5 * step(0.042, 0.075, x), up = lipY(min(x, 0.05)) - y, front = JH[2] - z, phi = Math.atan2(up, max(front, 1e-4)), jaw = front > 0 ? step(0.03 - wide, gape - 0.03 + wide, phi) * (1 - step(0.95, 1.6, phi)) * step(0.0, 0.055, hypot(front, up)) : 0, o = X < 0 ? 7 : 4;
-  let w = [[0, (1 - arm) * (1 - head)], [1, (1 - arm) * head * (1 - jaw)], [2, (1 - arm) * head * jaw], [o, arm * (1 - fore)], [o + 1, arm * fore * (1 - hand)], [o + 2, arm * fore * hand]].filter((q) => q[1] > 0.02).sort((a, b) => b[1] - a[1]).slice(0, 3); const s = w.reduce((q, v) => q + v[1], 0); return w.map(([b, v]) => [b, v / s]);
+  let w = [[0, (1 - arm) * (1 - head)], [1, (1 - arm) * head * (1 - jaw)], [2, (1 - arm) * head * jaw], [o, arm * (1 - fore)], [o + 1, arm * fore * (1 - hand)]]; { const F = arm * fore * hand, L = F > 0.02 ? digits(x - HA[0], y - HA[1], z - HA[2]) : [], palm = 1 - L.reduce((q, v) => q + v[1], 0); w.push([o + 2, F * palm], ...L.map(([b, v]) => [X < 0 ? b + 6 : b, F * v])); } w = w.filter((q) => q[1] > 0.02).sort((a, b) => b[1] - a[1]).slice(0, 3); const s = w.reduce((q, v) => q + v[1], 0); return w.map(([b, v]) => [b, v / s]);
 }
 
 // ---- where there is bare skin. Distances in metres, positive on skin; the shader frays the edge with fur.
@@ -77,7 +82,7 @@ function extras(level) {
   if (hi) {
     for (const [bone, m, up] of [[1, null, -1], [2, jawRest, 1]]) for (let i = -4; i <= 4; i++) { const t = i * 0.235, fang = abs(i) === 3, w = fang ? 0.0075 : 0.0068, h = fang ? 0.0155 : 0.0092, r = 0.04, g = new THREE.SphereGeometry(1, 5, 3); g.applyMatrix4(M([sin(t) * r, lipY(abs(sin(t) * r)) + up * (h * 0.42), -0.119 - cos(t) * r * 0.92 + (bone === 2 ? 0.004 : 0)], [0, -t, 0], [w * 0.62, h, 0.0048])); if (m) g.applyMatrix4(m); add(g, [0.66, 0.58, 0.42], WET, bone); }
     { const g = new THREE.SphereGeometry(1, 8, 5); g.applyMatrix4(M([0, lip + 0.002, -0.112], [0, 0, 0], [0.028, 0.0085, 0.042])); g.applyMatrix4(jawRest); add(g, [0.3, 0.04, 0.05], WET, 2); }
-    for (const s of [-1, 1]) for (const [, b, c] of [...FINGERS, THUMB]) { const g = new THREE.SphereGeometry(1, 6, 2, 0, 2 * Math.PI, 0, 1.6), a = Math.atan2(c[0] - b[0], -(c[2] - b[2])), dip = Math.atan2(b[1] - c[1], hypot(c[0] - b[0], c[2] - b[2])); g.applyMatrix4(new THREE.Matrix4().makeTranslation(c[0], c[1], c[2]).multiply(new THREE.Matrix4().makeRotationY(-a)).multiply(new THREE.Matrix4().makeRotationX(-dip)).multiply(M([0, 0.0078, -0.001], [0, 0, 0], [0.0066, 0.0032, 0.0082]))); if (s < 0) { g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); for (let i = 0; i < g.index.count; i += 3) { const t = g.index.getX(i); g.index.setX(i, g.index.getX(i + 1)); g.index.setX(i + 1, t); } } g.applyMatrix4(new THREE.Matrix4().makeTranslation(s * HA[0], HA[1], HA[2])); add(g, [0.13, 0.115, 0.11], 0, s < 0 ? 9 : 6); }
+    for (const s of [-1, 1]) for (const [n, { mid: b, tip: c, r: [, , fat] }] of HAND.digits.entries()) { const g = new THREE.SphereGeometry(1, 6, 2, 0, 2 * Math.PI, 0, 1.6), a = Math.atan2(c[0] - b[0], -(c[2] - b[2])), dip = Math.atan2(b[1] - c[1], hypot(c[0] - b[0], c[2] - b[2])); g.applyMatrix4(new THREE.Matrix4().makeTranslation(c[0], c[1], c[2]).multiply(new THREE.Matrix4().makeRotationY(-a)).multiply(new THREE.Matrix4().makeRotationX(-dip)).multiply(M([0, fat * 0.76, -0.0025], [0, 0, 0], [fat * 0.6, 0.0034, fat * 0.66]))); if (s < 0) { g.applyMatrix4(new THREE.Matrix4().makeScale(-1, 1, 1)); for (let i = 0; i < g.index.count; i += 3) { const t = g.index.getX(i); g.index.setX(i, g.index.getX(i + 1)); g.index.setX(i + 1, t); } } g.applyMatrix4(new THREE.Matrix4().makeTranslation(s * HA[0], HA[1], HA[2])); add(g, [0.13, 0.115, 0.11], 0, HAND.first + n * 2 + 1 + (s < 0 ? 6 : 0)); }
   }
   { // cord round the neck, laid on the fur, and the lantern hanging from it
     const pts = []; for (let i = 0; i < 28; i++) { const t = (i / 28) * 2 * Math.PI, f = (1 - cos(t)) / 2; pts.push(new THREE.Vector3(sin(t) * mix(0.14, 0.118, f), mix(-0.1, -0.3, f ** 1.25), mix(0.17, -0.17, f))); }
@@ -90,12 +95,12 @@ function extras(level) {
 
 /** Everything a page needs, packed: three meshes (near, far, own arms) and the curved plate for the name. */
 export async function bakeGorilla() {
-  await ready; const { P, I } = polygonise([-0.58, -0.94, -0.56], [1.16, 1.2, 0.82]), n = P.length / 3, A = 9, attr = new Float32Array(n * A), arm = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], g = grad(...p), w = weights(...p), of = (f) => w.reduce((s, [b, v]) => s + (f(b) ? v : 0), 0); arm[i] = of((b) => b > 3); attr.set([g[0], g[1], g[2], clamp(bare(...p) * 40, -1, 1), of((b) => b === 1 || b === 2), of((b) => b === 2), arm[i], of((b) => b === 5 || b === 8), of((b) => b === 6 || b === 9)], i * A); }
-  const slim = (idx, tris) => simplify(idx, P, attr, [0.55, 0.55, 0.55, 0.35, 0.25, 0.3, 0.25, 0.25, 0.25], tris);
+  await ready; const { P, I } = polygonise([-0.58, -0.94, -0.56], [1.16, 1.2, 0.82]), n = P.length / 3, A = 11, attr = new Float32Array(n * A), arm = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], g = grad(...p), w = weights(...p), of = (f) => w.reduce((s, [b, v]) => s + (f(b) ? v : 0), 0); arm[i] = of((b) => b > 3); attr.set([g[0], g[1], g[2], clamp(bare(...p) * 40, -1, 1), of((b) => b === 1 || b === 2), of((b) => b === 2), arm[i], of((b) => b === 5 || b === 8), of((b) => b === 6 || b === 9 || b >= HAND.first), of((b) => b >= HAND.first), of((b) => b >= HAND.first && b % 2 === 1)], i * A); }
+  const slim = (idx, tris) => simplify(idx, P, attr, [0.55, 0.55, 0.55, 0.35, 0.25, 0.3, 0.25, 0.25, 0.25, 0.3, 0.3], tris);
   const own = []; for (let i = 0; i < I.length; i += 3) if (max(arm[I[i]], arm[I[i + 1]], arm[I[i + 2]]) > 0.3) own.push(I[i], I[i + 1], I[i + 2]);
   const at = (p) => { const g = grad(...p, 0.0028).slice(0, 3), x = abs(p[0]), m = mouthD(x, p[1], p[2]), hand = p[1] < -0.6, gum = p[2] > -0.165 && p[2] < -0.05 && x < 0.052 && p[1] < lipY(x) + 0.004 && m < 0.003 && g[1] * (p[1] > lipY(x) - 0.006 ? -1 : 1) > 0.5; return [g, gum ? 0.05 : bare(...p), open(...p, g), gum ? GUM : hand ? PADS : x > 0.12 && p[1] > -0.1 ? EAR : GREY, gum ? 2 : 1, weights(...p)]; };
-  const E0 = extras(0), meshes = { near: pack(P, slim(I, 4000), at, E0), far: pack(P, slim(I, 1300), at, extras(1)), own: pack(P, slim(new Uint32Array(own), 3000), at, E0, (w) => w[0][0] === 6 || w[0][0] === 9) };
+  const E0 = extras(0), meshes = { near: pack(P, slim(I, 4000), at, E0), far: pack(P, slim(I, 1300), at, extras(1)), own: pack(P, slim(new Uint32Array(own), 3000), at, E0, (w) => [6, 9].includes(w[0][0]) || w[0][0] >= HAND.first) };
   const plate = []; for (let j = 0; j <= 2; j++) for (let i = 0; i <= 12; i++) { const x = (i / 12 - 0.5) * 0.212, y = -0.231 + (j / 2 - 0.5) * 0.0288; let z = -0.3; for (let k = 0; k < 80; k++) z += max(0, field(x, y, z) - 0.0065) * 0.8; plate.push(x, y, z); }
   return bundle('gorilla', meshes, { plate: plate.map((v) => +v.toFixed(5)) });
 }

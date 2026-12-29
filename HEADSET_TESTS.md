@@ -7,7 +7,8 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Horror mode footsteps: the ones that copy your own hands feel in time with you, and stop two steps late
-- [ ] The left menu button opens and closes the menu on Quest 2 and Quest 3, without the browser reacting to it as well; after that a tap on X does nothing
+- [ ] Fingers: trigger, grip and X / A each close their own at once, a fist looks like a fist from every side, and none of it gets in the way of running
+- [ ] The left menu button opens and closes the menu on Quest 2 and Quest 3, without the browser reacting to it as well, and so does clicking the left stick
 - [ ] Own arms end softly above the elbow, with no shoulder in the corner of the eye, whichever way you look or reach
 - [ ] Monster skins: all eight are easy to tell apart in a dark map, and the eyes of each can be seen coming
 - [ ] Torn in half and let go: crawling on two arms with no lower half still feels right, and what trails behind does not get in your own view
@@ -17,7 +18,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The lobby screen: 72 FPS holds in front of it on Quest 2, both pictures are smooth and easy to read, and watching a moving view causes no discomfort
 - [ ] Kills, as the Hush: the small red light makes it clear which part the free hand will take; pulling an arm, the waist and the head all feel right, and twisting the head is comfortable on the wrist and never happens by accident
 - [ ] Kills, as the runner: being held, losing an arm and being torn in half are frightening but not sickening; 72 FPS holds while it happens
-- [ ] Flashlight: A is easy to reach while running and never pressed by accident; dim but useful in a blackout; turning your head quickly with it on is comfortable
+- [ ] Flashlight: B is easy to reach while running and never pressed by accident; dim but useful in a blackout; turning your head quickly with it on is comfortable
 - [ ] Horror mode on the laboratory, mines, shopping centre and forest: 72 FPS holds, the fog suits each map, relays and exits can still be found
 - [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (eleven kinds of footsteps, then crawling overhead, scratching, knocking, a slam, dragging, a music box, a phone, groaning, static, whispers, and each map's own)
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance

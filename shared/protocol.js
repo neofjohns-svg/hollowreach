@@ -1,6 +1,6 @@
 // Wire format. Poses, snapshots and voice are binary; everything else is small JSON messages.
 import { clamp } from './math.js';
-export const VERSION = 2;
+export const VERSION = 3;
 export const MSG_POSE = 1, MSG_SNAP = 2, MSG_VOICE = 3;
 export const POSE_HZ = 30, SNAP_HZ = 30;
 export const F_LTOUCH = 1, F_RTOUCH = 2, F_BOOST = 4, F_CARRY = 8, F_GROUND = 16, F_GHOST = 32, F_TEAR = 64, F_LIGHT = 128;
@@ -26,18 +26,21 @@ const rv = (d, o) => ({ x: d.getInt16(o, true) / Q, y: d.getInt16(o + 2, true) /
 export function writeBody(d, o, b) { [b.head, b.hands[0], b.hands[1]].forEach((x, i) => { wv(d, o + i * 10, x.p); d.setUint32(o + i * 10 + 6, packQuat(x.q), true); }); return o + 30; }
 export function readBody(d, o) { const r = (k) => ({ p: rv(d, o + k * 10), q: unpackQuat(d.getUint32(o + k * 10 + 6, true)) }); return { head: r(0), hands: [r(1), r(2)] }; }
 
-// pose: [1][epoch][flags][pad][clientTime u32][body 30]
+/** Which fingers are closed, one bit each: left thumb, index, the broad one, then right. a = [left, right], each [thumb, index, broad] 0..1 */
+export const packFists = (a) => a.flat().reduce((n, v, i) => n | (v > 0.5 ? 1 << i : 0), 0);
+export const fistBit = (n, hand, finger) => (n >> (hand * 3 + finger)) & 1;
+// pose: [1][epoch][flags][fists][clientTime u32][body 30]
 export const POSE_BYTES = 38;
-export function encodePose(epoch, flags, time, body) {
-  const buf = new ArrayBuffer(POSE_BYTES), d = new DataView(buf); d.setUint8(0, MSG_POSE); d.setUint8(1, epoch); d.setUint8(2, flags); d.setUint32(4, time >>> 0, true); writeBody(d, 8, body); return buf;
+export function encodePose(epoch, flags, time, body, fists = 0) {
+  const buf = new ArrayBuffer(POSE_BYTES), d = new DataView(buf); d.setUint8(0, MSG_POSE); d.setUint8(1, epoch); d.setUint8(2, flags); d.setUint8(3, fists); d.setUint32(4, time >>> 0, true); writeBody(d, 8, body); return buf;
 }
-export function decodePose(d) { return d.byteLength === POSE_BYTES ? { epoch: d.getUint8(1), flags: d.getUint8(2), time: d.getUint32(4, true), body: readBody(d, 8) } : null; }
-// snapshot: [2][n][doors u16][serverTime u32] then n * [slot][flags][body 30]
+export function decodePose(d) { return d.byteLength === POSE_BYTES ? { epoch: d.getUint8(1), flags: d.getUint8(2), fists: d.getUint8(3) & 63, time: d.getUint32(4, true), body: readBody(d, 8) } : null; }
+// snapshot: [2][n][doors u16][serverTime u32] then n * [slot][flags][body 30][fists]
 export function encodeSnap(time, doors, list) {
-  const buf = new ArrayBuffer(8 + list.length * 32), d = new DataView(buf); d.setUint8(0, MSG_SNAP); d.setUint8(1, list.length); d.setUint16(2, doors, true); d.setUint32(4, time >>> 0, true);
-  let o = 8; for (const e of list) { d.setUint8(o, e.slot); d.setUint8(o + 1, e.flags); writeBody(d, o + 2, e.body); o += 32; } return buf;
+  const buf = new ArrayBuffer(8 + list.length * 33), d = new DataView(buf); d.setUint8(0, MSG_SNAP); d.setUint8(1, list.length); d.setUint16(2, doors, true); d.setUint32(4, time >>> 0, true);
+  let o = 8; for (const e of list) { d.setUint8(o, e.slot); d.setUint8(o + 1, e.flags); writeBody(d, o + 2, e.body); d.setUint8(o + 32, e.fists || 0); o += 33; } return buf;
 }
 export function decodeSnap(d) {
   const n = d.getUint8(1), out = { doors: d.getUint16(2, true), time: d.getUint32(4, true), list: [] };
-  for (let i = 0, o = 8; i < n; i++, o += 32) out.list.push({ slot: d.getUint8(o), flags: d.getUint8(o + 1), body: readBody(d, o + 2) }); return out;
+  for (let i = 0, o = 8; i < n; i++, o += 33) out.list.push({ slot: d.getUint8(o), flags: d.getUint8(o + 1), body: readBody(d, o + 2), fists: d.getUint8(o + 32) }); return out;
 }
