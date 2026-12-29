@@ -4,6 +4,8 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. Relight the relays, bring ember cells to a gate, and get out when a gate opens.
 
+Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking.
+
 ## Play it on a headset
 
 You need Node 20 or newer. WebXR only works over HTTPS, so pick one of these.

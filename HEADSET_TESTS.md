@@ -4,7 +4,8 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 
 **Performance (Quest 2)**
 - [ ] The detailed maps still hold 72 FPS: check the mall concourse and the forest first (up to ~210,000 triangles and ~110 draws a frame for both eyes together, ~300,000 with ten gorillas in view)
-- [ ] Holds 72 FPS in all four maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
+- [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
+- [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
 - [ ] Voice with several people talking does not cost frames
 

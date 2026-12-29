@@ -1,7 +1,7 @@
 // Level rendering. One material and one array texture for the entire map, one draw per visible chunk.
 import * as THREE from 'three';
 import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shared/mapkit.js';
-const TEX = 256, LAYERS = 23, MAXL = 4;
+const TEX = 256, LAYERS = 27, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
   uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 },
@@ -127,9 +127,11 @@ export class Mirror {
     this.on = this.g.visible = this.pane.visible = on; if (!on) return false; const e = mirU.uEye.value.set(eye.x, eye.y, 2 * s.z - eye.z); for (const m of this.copies) m.visible = m.userData.c.distanceTo(e) - m.userData.r < (m.userData.near ? 8 : far); return true;
   }
 }
-const waterMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-  fragmentShader: `varying vec3 vW; ${FRAG}
-  void main(){ float r=sin(vW.x*2.1+uTime*.9)+sin(vW.z*2.7-uTime*.7)+sin((vW.x+vW.z)*1.3+uTime*.5); vec3 v=normalize(uEye-vW); float fr=pow(1.-abs(v.y),3.); vec3 c=mix(vec3(.004,.014,.03),vec3(.05,.12,.2),fr+.05*r); c+=uLampC*.25*pow(max(0.,1.-length(uLampP-vW)*.2),2.)*(1.+.2*r); vec4 o=finish(c,vW); gl_FragColor=vec4(o.rgb,.72+.2*fr);
+/** Colour and thickness of a map's water: black and deep unless the map says otherwise. */
+const uWater = { value: new THREE.Vector4() };
+const waterMat = new THREE.ShaderMaterial({ uniforms: { ...U, uWater }, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+  fragmentShader: `varying vec3 vW; uniform vec4 uWater; ${FRAG}
+  void main(){ float r=sin(vW.x*2.1+uTime*.9)+sin(vW.z*2.7-uTime*.7)+sin((vW.x+vW.z)*1.3+uTime*.5); vec3 v=normalize(uEye-vW); float fr=pow(1.-abs(v.y),3.); vec3 c=mix(uWater.rgb,uWater.rgb*1.6+vec3(.044,.098,.152),fr+.05*r); c+=uLampC*.25*pow(max(0.,1.-length(uLampP-vW)*.2),2.)*(1.+.2*r); vec4 o=finish(c,vW); gl_FragColor=vec4(o.rgb,uWater.a+.2*fr);
   #include <colorspace_fragment>
   }` });
 
@@ -153,7 +155,7 @@ export class LevelView {
       const m = new THREE.Mesh(G, worldMat); m.scale.setScalar(1 / 256); m.updateMatrix(); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.userData.c = G.boundingSphere.center.clone().multiplyScalar(1 / 256); m.userData.r = G.boundingSphere.radius / 256; m.userData.near = !!c.near; g.add(m);
     }
     for (const w of map.water) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w[2] - w[0], w[3] - w[1]).rotateX(-Math.PI / 2), waterMat); m.position.set((w[0] + w[2]) / 2, w[4], (w[1] + w[3]) / 2); m.userData = { c: m.position.clone(), r: 30 }; g.add(m); }
-    this.meta = map.meta; this.scene.add(g); U.uFog.value.setRGB(...map.meta.fog); U.uAmb.value.setRGB(...map.meta.ambient); this.scene.background = U.uFog.value;
+    this.meta = map.meta; this.scene.add(g); U.uFog.value.setRGB(...map.meta.fog); U.uAmb.value.setRGB(...map.meta.ambient); this.scene.background = U.uFog.value; uWater.value.set(...(map.meta.water || [0.004, 0.014, 0.03, 0.72]));
   }
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => m.geometry && m.geometry.dispose()); this.group = null; }
   /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */

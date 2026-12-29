@@ -13,7 +13,7 @@ export const MATS = {
   marble: { layer: 9, snd: 'tile' }, plaster: { layer: 10, snd: 'stone' }, grate: { layer: 11, snd: 'metal' },
   glass: { layer: 12, snd: 'glass', slip: 0.12 }, carpet: { layer: 13, snd: 'dirt' }, lamp: { layer: 14, snd: 'metal' },
   brick: { layer: 15, snd: 'stone' }, leaves: { layer: 16, snd: 'dirt' }, crystal: { layer: 17, snd: 'glass' },
-  hazard: { layer: 18, snd: 'metal' }, paint: { layer: 19, snd: 'wood' }, none: { layer: 0, snd: 'stone', hidden: true },
+  hazard: { layer: 18, snd: 'metal' }, paint: { layer: 19, snd: 'wood' }, wallpaper: { layer: 23, snd: 'wood' }, ceiling: { layer: 24, snd: 'wood' }, damp: { layer: 25, snd: 'dirt' }, pool: { layer: 26, snd: 'tile' }, none: { layer: 0, snd: 'stone', hidden: true },
 };
 /** Colours a prop can be given with `c`. They multiply its texture; `paint` is a plain, slightly worn white made for this. */
 export const TINTS = {
