@@ -1,6 +1,6 @@
 {
   "name": "hollowreach",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "description": "Multiplayer WebXR horror game built around arm locomotion",
   "type": "module",
   "private": true,

@@ -1,7 +1,7 @@
 // Dark Forest: trees to climb, a treetop walkway network, cabins and passages underneath.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/forest.js';
 export default () => {
-  const b = new MapBuilder('forest', { fog: [0.035, 0.05, 0.062], far: 40, ambient: [0.06, 0.075, 0.09], amb: 'wind', sun: { dir: [0.42, 0.8, -0.3], color: [0.3, 0.42, 0.62], power: 0.55 }, sky: true });
+  const b = new MapBuilder('forest', { fog: [0.035, 0.05, 0.062], far: 40, ambient: [0.06, 0.075, 0.09], amb: 'wind', horror: { far: [15, 8.5], beast: 40, fog: [0.046, 0.057, 0.067], step: 'leaves', power: ['gust', 'gust'] }, sun: { dir: [0.42, 0.8, -0.3], color: [0.3, 0.42, 0.62], power: 0.55 }, sky: true });
   const r = b.r, FIRE = [1, 0.55, 0.22], BLUE = [0.35, 0.75, 1], COLD = [0.6, 0.8, 1];
   b.mats('grass', 'rock', 'none');
   b.air(-43, 0, -43, 43, 17, 43);

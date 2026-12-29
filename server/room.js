@@ -2,7 +2,7 @@
 import { randomInt } from 'node:crypto';
 import { RULES as R, relaysNeeded, cellsNeeded, heldHead } from '../shared/rules.js';
 import { MAP_IDS, HORROR_MAPS, getMap } from '../shared/maps/index.js';
-import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, SNAP_HZ } from '../shared/protocol.js';
+import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, F_LIGHT, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
 import { Dummies } from './dummies.js';
@@ -122,7 +122,7 @@ export class Room {
     if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 4.5) { // still locked in the lair
       m.epoch = (m.epoch + 1) & 255; m.v.reset(m.lair, now); this.send(m, { t: 'correct', pos: m.lair, epoch: m.epoch, why: 'lair' }); return;
     }
-    m.body = p.body; m.flags = p.flags & (m.holding ? CLIENT_FLAGS | F_TEAR : CLIENT_FLAGS); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
+    m.body = p.body; m.flags = p.flags & (CLIENT_FLAGS | (m.holding ? F_TEAR : 0) | (m.role === 'runner' ? F_LIGHT : 0)); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
   }
   onVoice(m, data) {
     if (m.gagged || !m.body) return; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1);

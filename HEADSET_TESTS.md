@@ -6,7 +6,10 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The detailed maps still hold 72 FPS: check the mall concourse and the forest first (up to ~210,000 triangles and ~110 draws a frame for both eyes together, ~300,000 with ten gorillas in view)
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
-- [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (steps, running past, crawling overhead, scratching, knocking, a slam, a giggle, sobbing, dragging, a music box, a phone, groaning, static, whispers)
+- [ ] Horror mode footsteps: the ones that copy your own hands feel in time with you, and stop two steps late
+- [ ] Flashlight: A is easy to reach while running and never pressed by accident; dim but useful in a blackout; turning your head quickly with it on is comfortable
+- [ ] Horror mode on the laboratory, mines, shopping centre and forest: 72 FPS holds, the fog suits each map, relays and exits can still be found
+- [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (eleven kinds of footsteps, then crawling overhead, scratching, knocking, a slam, dragging, a music box, a phone, groaning, static, whispers, and each map's own)
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance
 - [ ] Backrooms horror mode in a blackout (17 to 19 s, one every 25 s, runners see 7.5 m): very dark but not blind; you can still find your way by lantern; the figure, footsteps and whispers unnerve without being mistaken for the Hush; Horror Mild and Flickering lights Off both calm it down
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes

@@ -42,6 +42,8 @@ const GEO = {
   lurker: () => { const K0 = [0.007, 0.006, 0.008], b = (p, q, r0, r1) => bone(p, q, r0, r1, K0); return [part(L([[0, 1.02], [0.1, 1.05], [0.115, 1.18], [0.095, 1.34], [0.125, 1.56], [0.15, 1.74], [0.12, 1.84], [0.045, 1.9], [0.038, 2.0], [0, 2.02]], 12), K0, 0, M(0, 0, 0.02, 0, 0, 0, 1, 1, 0.72)), part(S(0.1, 12, 9), K0, 0, M(0.015, 2.12, 0, 0, 0, 0.24, 0.92, 1.3, 0.98)), part(S(0.082, 12, 8), [0.3, 0.275, 0.23], 0, M(0.012, 2.105, -0.034, 0, 0, 0.24, 0.9, 1.32, 0.85)),
     ...[-1, 1].flatMap((s) => [b([s * 0.07, 1.08, 0.02], [s * 0.1, 0.56, -0.02], 0.068, 0.046), b([s * 0.1, 0.57, -0.02], [s * 0.1, 0.03, 0.03], 0.046, 0.032), b([s * 0.1, 0.03, 0.05], [s * 0.11, 0.02, -0.17], 0.034, 0.022), b([s * 0.1, 1.79, 0.02], [s * 0.2, 1.76, 0.02], 0.055, 0.05), b([s * 0.2, 1.77, 0.02], [s * 0.255, 1.24, 0.05], 0.046, 0.032), b([s * 0.255, 1.25, 0.05], [s * 0.235, 0.7, -0.03], 0.032, 0.022), ...[-1, 0, 1, 2].map((k) => b([s * 0.235, 0.71, -0.03 + k * 0.008], [s * (0.23 + k * 0.012), 0.36 - Math.abs(k - 0.5) * 0.03, -0.06 + k * 0.022], 0.012, 0.003))])]; },
   orb: () => [part(S(0.1, 12, 9), W, 2)], cell: () => [part(C(0.09, 0.09, 0.22, 10), W, 2), ...[-0.13, 0.13].map((y) => part(C(0.11, 0.11, 0.05, 10), [0.4, 0.33, 0.2], 0, M(0, y, 0))), ...[0, 1, 2].map((i) => part(C(0.012, 0.012, 0.26, 5), [0.4, 0.33, 0.2], 0, M(Math.cos(i * 2.1) * 0.1, 0, Math.sin(i * 2.1) * 0.1)))],
+  // a flashlight strapped to the side of the head, lens forward: origin at the head's centre
+  torch: () => [part(C(0.021, 0.021, 0.12, 9), [0.09, 0.09, 0.1], 0, M(0.142, 0.05, -0.03, Math.PI / 2)), part(C(0.031, 0.022, 0.04, 10), [0.16, 0.16, 0.17], 0, M(0.142, 0.05, -0.105, -Math.PI / 2)), part(C(0.026, 0.026, 0.008, 10), W, 2, M(0.142, 0.05, -0.127, Math.PI / 2)), part(Bx(0.03, 0.05, 0.03), [0.12, 0.1, 0.08], 0, M(0.124, 0.05, -0.02))],
   gate: () => Array.from({ length: 9 }, (_, i) => part(Bx(0.05, 2.6, 0.02), W, 2, M(-1.2 + i * 0.3, 1.35, 0))), slab: () => [part(Bx(1, 1, 1), [0.3, 0.32, 0.35], 0), ...[-0.38, -0.13, 0.12, 0.37].map((y) => part(Bx(1.002, 0.06, 1.1), [0.6, 0.45, 0.08], 0, M(0, y, 0)))],
 };
 /** Mirror for left hands. (A negative instance scale would turn the faces inside out.) */
@@ -68,13 +70,15 @@ class Batch {
 }
 const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), right = new THREE.Vector3(1, 0, 0), HUNCH = new THREE.Quaternion(), TILT = new THREE.Euler(), HM = new THREE.Matrix4(), J = new THREE.Matrix4(), TM = new THREE.Matrix4(), STUMP = M(0, -0.105, 0.045, -0.2, 0, 0, 1.12), HULL = M(0, -0.11, 0.03, -0.26).invert(), q = new THREE.Quaternion(), m4 = new THREE.Matrix4(), sc = new THREE.Vector3();
 
+/** What a flashlight gives: weak and yellowish, batteries on the way out. */
+export const BEAM = [1, 0.86, 0.6];
 const CAP = { splat: 170, run: 70, pool: 14, print: 70, mprint: 50, gib: 48, strip: 30, shard: 24 };
 export class Avatars {
   constructor(scene) { this.b = {}; for (const k of Object.keys(GEO)) this.b[k] = new Batch(scene, k, CAP[k] || 12); this.scene = scene; this.apes = new Apes(scene); this.mine = null; this.glass = false; }
   /** The gorilla and the Hush arrive as files. */
   load(buf, hush) { this.apes.group = this.behind; this.apes.load(buf); if (hush) this.apes.load(hush, 'hush'); this.names = new Names(this.scene, nameMat, 16, this.apes.plate); if (this.behind) { this.names.twin(this.behind); this.myName = new Names(this.behind, nameMirror, 1, this.apes.plate); this.myName.mesh.renderOrder = -10; } }
   /** Draw everyone behind the glass as well, along with the player's own head and body, which nobody sees any other way. */
-  reflect(group) { for (const k in this.b) this.b[k].twin(group); this.behind = group; this.mine = {}; for (const k of Object.keys(HATS).filter((h) => GEO[h])) { const q = (this.mine[k] = new Batch(group, k, 1, dynMirror)); q.mesh.renderOrder = -10; } }
+  reflect(group) { for (const k in this.b) this.b[k].twin(group); this.behind = group; this.mine = {}; for (const k of [...Object.keys(HATS).filter((h) => GEO[h]), 'torch']) { const q = (this.mine[k] = new Batch(group, k, 1, dynMirror)); q.mesh.renderOrder = -10; } }
   /** Could any of this body, arms out, be on screen? Generous: the widest headset sees about 65 degrees off centre, into the corners. */
   seen(head, eye, fwd, reach, far) { d.copy(head).sub(eye); const l = d.length(); return l < reach || (l < far + 2 && d.dot(fwd) / l > Math.cos(Math.min(3.14, 1.24 + Math.asin(reach / l)))); }
   /** p = { id, name, head:{p,q}, hands:[{p,q}], monster, far, look, yaw, self, ghost, gore, stretch, jaw, mouth } */
@@ -88,7 +92,7 @@ export class Avatars {
     TM.compose(p.head.p, q.setFromAxisAngle(up, p.yaw), sc.setScalar(1)); if (split > 0) this.b.stump.put(J.copy(TM).multiply(STUMP).multiply(m4.makeScale(0.35 + 0.65 * split, 0.4 + split, 0.35 + 0.65 * split)));
     const T = (performance.now() / 1000 + (p.id || 0) * 1.37) % 4.4, shut = p.stretch ? 0 : Math.max(0, 1 - Math.abs(T - 0.1) / 0.1), row = this.apes.pose({ trunk: TM, head: HM, hands: p.hands, open: Math.max(p.mouth || 0, Math.min(1, f * 1.5)), shut, tint, flame: fl, glow: k * (1 + f), gore: G - (fur.fx && !p.ghost ? 2 : 0), pinch: 0.62 * f, split });
     if (row < 0) return; this.apes.show(row, p.far, p.self);
-    const B = p.self ? (this.glass ? this.mine : null) : this.b, hat = HATS[p.look?.hat] && B?.[p.look.hat]; if (hat) hat.put(HM, tint, fl, k, G * 0.6); const names = p.self ? this.glass && this.myName : this.names; if (names && !p.ghost) names.put(TM, p.name);
+    const B = p.self ? (this.glass ? this.mine : null) : this.b, hat = HATS[p.look?.hat] && B?.[p.look.hat]; if (hat) hat.put(HM, tint, fl, k, G * 0.6); if (p.light && !p.ghost && !p.stretch) B?.torch.put(HM, tint, BEAM, 2.6); const names = p.self ? this.glass && this.myName : this.names; if (names && !p.ghost) names.put(TM, p.name);
   }
   /** The Hush, twice a gorilla's size. Its breathing, its restless fingers and the way its head jerks are only for show; hands and head are where they really are. */
   hush(p) {

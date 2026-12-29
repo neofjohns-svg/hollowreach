@@ -5,7 +5,7 @@ const TEX = 256, LAYERS = 28, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
   uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 }, uMist: { value: 0 },
-  uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) },
+  uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) }, uBeam: { value: new THREE.Color(0, 0, 0) },
   uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
 const HEAD = `uniform vec4 uDynP[${MAXL}]; uniform vec3 uDynC[${MAXL}]; uniform vec3 uEye;
@@ -24,8 +24,8 @@ const MIRV = `
  #define glass()
 #endif
 `;
-const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uEye; uniform float uFogD,uGain,uTime,uMist;
-vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float c=.3+.9*smoothstep(.35,.95,dot(-l,uLampD)); return uLampC*c*(.25+.75*max(0.,dot(l,n)))/(1.+.32*d*d); }
+const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uBeam,uEye; uniform float uFogD,uGain,uTime,uMist;
+vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float q=dot(-l,uLampD); return (uLampC*(.3+.9*smoothstep(.35,.95,q))/(1.+.32*d*d)+uBeam*smoothstep(.84,.975,q)/(1.+.05*d*d))*(.25+.75*max(0.,dot(l,n))); }
 vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; if(uMist>0.) d*=1.+uMist*sin(w.x*.55+uTime*.23+1.7*sin(w.z*.33-uTime*.14))*sin(w.z*.47-uTime*.18+w.y*.9); c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
 
 export const worldMat = new THREE.ShaderMaterial({
