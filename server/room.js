@@ -1,7 +1,7 @@
 // One lobby: membership, round state machine, objectives, grabs and kills, voice routing. 30 Hz.
 import { randomInt } from 'node:crypto';
 import { RULES as R, relaysNeeded, cellsNeeded, heldHead } from '../shared/rules.js';
-import { MAP_IDS, getMap } from '../shared/maps/index.js';
+import { MAP_IDS, HORROR_MAPS, getMap } from '../shared/maps/index.js';
 import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
@@ -12,10 +12,11 @@ const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { co
 const cleanVel = (v) => { const o = { x: +v?.x || 0, y: +v?.y || 0, z: +v?.z || 0 }, l = Math.hypot(o.x, o.y, o.z); if (!Number.isFinite(l)) return { x: 0, y: 0, z: 0 }; const k = l > 6 ? 6 / l : 1; return { x: o.x * k, y: o.y * k, z: o.z * k }; };
 const CLIENT_FLAGS = F_LTOUCH | F_RTOUCH | F_GROUND;
 
+const modeOf = (d) => (d.mode === 'horror' && HORROR_MAPS.includes(d.map) ? 'horror' : '');
 export class Room {
   constructor(srv, code, isPublic) {
     this.srv = srv; this.code = code; this.public = isPublic; this.members = new Map(); // slot -> member
-    this.lastMonster = null; this.votes = new Map(); this.snapT = 0; this.doorState = []; this.setMap('gym'); this.phase = 'lobby'; this.endsAt = 0; this.obj = null; this.waitSince = 0; this.dummies = null; this.ripUntil = 0;
+    this.lastMonster = null; this.votes = new Map(); this.snapT = 0; this.doorState = []; this.mode = ''; this.setMap('gym'); this.phase = 'lobby'; this.endsAt = 0; this.obj = null; this.waitSince = 0; this.dummies = null; this.ripUntil = 0;
   }
   get now() { return this.srv.now(); }
   get all() { return [...this.members.values()]; }
@@ -62,29 +63,32 @@ export class Room {
   spawn(m, at) {
     m.holding = m.held = null;
     m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(this.mapId, m.role); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
-    this.send(m, { t: 'spawn', map: this.mapId, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
+    this.send(m, { t: 'spawn', map: this.mapId, mode: this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
   }
   // ---------------------------------------------------------------- messaging
   send(m, o) { if (m.conn) m.conn.json(o); }
   emit(o) { const s = JSON.stringify({ t: 'ev', ...o }); for (const m of this.all) if (m.conn) m.conn.raw(s); }
   sync() {
-    const base = { t: 'room', code: this.code, public: this.public, phase: this.phase, map: this.mapId, endsAt: this.endsAt, huntAt: this.huntAt || 0, host: this.host, votes: this.tally(),
+    const base = { t: 'room', code: this.code, public: this.public, phase: this.phase, map: this.mapId, endsAt: this.endsAt, huntAt: this.huntAt || 0, host: this.host, mode: this.mode, votes: this.tally(), scary: this.scary(),
       players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, held: m.held && { by: m.held.by.slot, hand: m.held.hand } })).concat(this.dummies ? this.dummies.list() : []) };
     for (const m of this.all) this.send(m, { ...base, you: m.slot, muted: [...m.muted], gagged: m.gagged });
   }
   get host() { const l = this.live.map((m) => m.slot); return l.length ? Math.min(...l) : -1; }
-  tally() { const t = {}; for (const v of this.votes.values()) t[v] = (t[v] || 0) + 1; return t; }
+  /** Votes per map, either way of playing it: asking for horror never costs a map its place. */
+  tally() { const t = {}; for (const v of this.votes.values()) t[v.map] = (t[v.map] || 0) + 1; return t; }
+  /** How many of a map's votes are for horror mode. */
+  scary() { const t = {}; for (const v of this.votes.values()) if (v.mode) t[v.map] = (t[v.map] || 0) + 1; return t; }
 
   // ---------------------------------------------------------------- client messages
   onMessage(m, d) {
     switch (d.t) {
       case 'ready': if (this.phase === 'lobby' || this.phase === 'countdown') { m.ready = !!d.v; this.sync(); } break;
-      case 'vote': if (MAP_IDS.includes(d.map)) { this.votes.set(m.slot, d.map); this.sync(); } break;
+      case 'vote': if (MAP_IDS.includes(d.map)) { this.votes.set(m.slot, { map: d.map, mode: modeOf(d) }); this.sync(); } break;
       case 'explore': { // private rooms: walk a map freely, or try the monster out on practice dummies
         if (this.public || m.slot !== this.host || !['lobby', 'explore'].includes(this.phase)) return this.send(m, { t: 'err', m: 'Only the host of a private room can do that' });
         if (d.map === 'gym') { this.toLobby(); break; }
         if (!MAP_IDS.includes(d.map)) break; const beast = d.role === 'monster';
-        this.phase = 'explore'; this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
+        this.phase = 'explore'; this.mode = modeOf(d); this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
       case 'grab': this.tryGrab(m, d); break;
       case 'rip': this.tryRip(m); break;
       case 'drop': if (m.holding) this._letGo(m, d.vel); break;
@@ -148,11 +152,12 @@ export class Room {
     if ((this.snapT += dt) >= 1 / SNAP_HZ - 0.004) { this.snapT = 0; this.snapshot(now); }
   }
   toLobby() {
-    this.phase = 'lobby'; this.obj = null; this.dummies = null; this.votes.clear(); this.setMap('gym'); this.waitSince = this.now; for (const m of this.all) if (!m.connected) this.remove(m);
+    this.phase = 'lobby'; this.obj = null; this.dummies = null; this.votes.clear(); this.mode = ''; this.setMap('gym'); this.waitSince = this.now; for (const m of this.all) if (!m.connected) this.remove(m);
     this.all.forEach((m, i) => { m.role = 'runner'; m.alive = true; m.escaped = false; m.ready = false; this.spawn(m, this.map.spawns[i % this.map.spawns.length]); }); this.sync();
   }
   startRound() {
-    const now = this.now, tally = this.tally(), top = Math.max(0, ...Object.values(tally)); const best = MAP_IDS.filter((k) => (tally[k] || 0) === top); this.setMap(pick(best)); this.dummies = null; this.ripUntil = 0;
+    const now = this.now, tally = this.tally(), top = Math.max(0, ...Object.values(tally)); const best = MAP_IDS.filter((k) => (tally[k] || 0) === top), id = pick(best), eager = (this.scary()[id] || 0) * 2 - (tally[id] || 0); this.mode = tally[id] && (eager > 0 || (eager === 0 && pick([true, false]))) ? 'horror' : ''; this.setMap(id); // more want it than do not; a tie is a coin toss
+    this.dummies = null; this.ripUntil = 0;
     const ps = this.live; let pool = ps.filter((m) => m.profile.id !== this.lastMonster); if (ps.length < 3 || !pool.length) pool = ps; // random, but not twice running
     const mon = (this.srv.pickMonster && this.srv.pickMonster(ps)) || pick(pool); this.lastMonster = mon.profile.id; const scale = this.srv.fast || 1;
     this.phase = 'play'; this.startAt = now; this.huntAt = now + R.headStart * 1000 * scale; this.endsAt = now + (R.roundTime + R.headStart) * 1000;

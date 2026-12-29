@@ -4,5 +4,7 @@ const makers = { gym, lab, mines, mall, forest, backrooms }, cache = {}, worlds 
 export const MAP_IDS = ['lab', 'mines', 'mall', 'forest', 'backrooms'];
 export const ALL_MAPS = ['gym', ...MAP_IDS];
 export const MAP_NAMES = { gym: 'The Burrow', lab: 'Abandoned Laboratory', mines: 'Underground Mines', mall: 'Abandoned Shopping Centre', forest: 'Dark Forest', backrooms: 'The Backrooms' };
+/** Maps that can also be played in horror mode: fog, power cuts, and a Hush that can creep up on people. */
+export const HORROR_MAPS = ['backrooms'];
 export const getMap = (id) => (cache[id] ??= makers[id]());
 export const staticWorld = (id) => (worlds[id] ??= makeWorld(getMap(id)));

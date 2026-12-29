@@ -1,7 +1,9 @@
-// What makes a quiet map uneasy: power cuts, noises with no cause, and someone standing a long way off. Only for maps marked `eerie`.
+// Horror mode: power cuts, noises with no cause, and someone standing at the edge of what you can see.
 // None of it touches the game: nothing here can hurt, block or mislead about where the Hush is. Horror set to Mild turns it all off; Flickering lights set to Off keeps the power on.
 import { settings } from './settings.js'; import { MASK_RUNNER } from '../shared/collision.js';
 const frac = (x) => x - Math.floor(x), hash = (k) => frac(Math.sin(k * 91.7 + 3.1) * 43758.5453), EVERY = 52, clamp = (v) => Math.max(0, Math.min(1, v));
+/** How much noise the Hush makes, 0.06..1. In horror mode it can creep: slow is nearly silent, running gives it away. */
+export const loudness = (was, v, dt, creeps) => { const want = creeps ? Math.max(0.06, clamp((Math.hypot(v.x, v.y, v.z) - 1.8) / 3)) : 1; return creeps && was !== undefined ? was + (want - was) * Math.min(1, dt * (want > was ? 6 : 2)) : want; };
 /** Is the power out at this moment (server time, ms)? Worked out from the clock alone, so it goes for everybody at once. Gives { t, len } in seconds, or null. */
 export const powerCut = (now) => { const s = now / 1000, k = Math.floor(s / EVERY), r = hash(k), len = 4.5 + 3.5 * hash(k + 0.5), t = s - k * EVERY - (8 + r * (EVERY - 12 - len)); return t >= 0 && t < len ? { t, len } : null; };
 /** How much light the mains give, 0..1. flash 0: always all of it. 1: sinks and swells, never a flash. 2: stutters out and back. */
@@ -12,25 +14,23 @@ export const mains = (now, flash, horror) => {
 export class Eerie {
   constructor(app) { this.app = app; this.reset(); }
   reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 14 + Math.random() * 12; this.noise = 8 + Math.random() * 8; this.steps = null; this.app.level.power = 1; this.app.sound?.duck(1); }
-  update(dt, { eye, fwd, now, threat, on, beast }) {
-    const A = this.app, S = A.sound, h = settings.horror; if (!on || !A.map?.meta.eerie) { if (this.power !== 1 || this.who || this.out) this.reset(); return; }
+  update(dt, { eye, fwd, now, threat, on, beast, see = 13 }) {
+    const A = this.app, S = A.sound, h = settings.horror; if (!on || A.mode !== 'horror' || !A.map?.meta.horror) { if (this.power !== 1 || this.who || this.out) this.reset(); return; }
     this.dip = Math.max(0, this.dip - dt * 1.4); const want = mains(now, settings.flash, h) * (settings.flash ? 1 - 0.55 * this.dip : 1); this.power += (want - this.power) * Math.min(1, dt * (settings.flash === 2 ? 30 : 5)); if (Math.abs(this.power - want) < 0.002) this.power = want; A.level.power = this.power;
     const out = settings.flash > 0 && h > 0 && !!powerCut(now); if (out !== this.out) { this.out = out; S.duck(out ? 0 : 1); S.play(out ? 'dying' : 'strike', null, { vol: 0.5 }); }
-    if (!h || beast) { this.who = null; return; } this.stand(dt, eye, fwd, threat, h); this.hear(dt, eye, fwd, threat, h);
+    if (!h || beast) { this.who = null; return; } this.see = see; this.stand(dt, eye, fwd, threat, h); this.hear(dt, eye, fwd, threat, h);
   }
   /** Can the player see from their eye to a spot chest-high in a doorway? */
   clear(eye, p) { const d = { x: p.x - eye.x, y: 1.5 - eye.y, z: p.z - eye.z }, hit = this.app.loco.world.sphereCast(eye, 0.05, d, MASK_RUNNER); return !hit || hit.t > 0.96; }
-  /** Light on the far side of a doorway, so that whoever stands in it is a dark shape against it. */
-  backlit(eye, p) { const x = p.x - eye.x, z = p.z - eye.z, l = Math.hypot(x, z); return this.app.map.lights.reduce((s, q) => { const a = q.x - p.x, c = q.z - p.z, d = Math.hypot(a, c); return q.y > 0 && d < 8 && (a * x + c * z) / l > 0.4 ? s + q.power / (1 + 0.1 * d * d) : s; }, 0); }
   stand(dt, eye, fwd, threat, h) {
     const W = this.who; if (W) {
       const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; W.seen += look > 0.94 ? dt : 0; W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
-      if (d < 7.5 || W.seen > 2.4 || threat > 0.5) { this.who = null; this.next = (h === 2 ? 16 : 30) + Math.random() * 26; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } return; }
+      if (d < this.see * 0.36 || W.seen > 2.4 || threat > 0.5) { this.who = null; this.next = (h === 2 ? 16 : 30) + Math.random() * 26; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } return; }
       if (W.age > 11 || W.lost > 0.6) { this.who = null; this.next = 6 + Math.random() * 14; return; }
       this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz), 1); return;
     }
-    if ((this.next -= dt) > 0 || threat > 0.3 || Math.abs(eye.y - 1) > 2) return; this.next = 1.5; // look for a doorway far off, in view
-    const near = this.app.map.doorways.filter((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz); return d > 10 && d < 21 && (dx * fwd.x + dz * fwd.z) / d > 0.6 && this.backlit(eye, p) > 0.22; }).sort(() => Math.random() - 0.5); for (const p of near.slice(0, 6)) if (this.clear(eye, p)) { this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0 }; return; }
+    if ((this.next -= dt) > 0 || threat > 0.3 || Math.abs(eye.y - 1) > 2) return; this.next = 1.5; // look for a doorway near the limit of sight, where the fog leaves only a shape
+    const near = this.app.map.doorways.filter((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz); return d > this.see * 0.5 && d < this.see * 0.86 && (dx * fwd.x + dz * fwd.z) / d > 0.6; }).sort(() => Math.random() - 0.5); for (const p of near.slice(0, 6)) if (this.clear(eye, p)) { this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0 }; return; }
   }
   hear(dt, eye, fwd, threat, h) {
     const S = this.app.sound, from = (d, a = Math.random() * 6.283, y = 0) => ({ x: eye.x + Math.cos(a) * d, y: eye.y + y, z: eye.z + Math.sin(a) * d });

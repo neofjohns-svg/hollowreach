@@ -4,7 +4,7 @@ import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shar
 const TEX = 256, LAYERS = 27, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
-  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 },
+  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 }, uMist: { value: 0 },
   uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) },
   uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
@@ -24,9 +24,9 @@ const MIRV = `
  #define glass()
 #endif
 `;
-const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uEye; uniform float uFogD,uGain,uTime;
+const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uEye; uniform float uFogD,uGain,uTime,uMist;
 vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float c=.3+.9*smoothstep(.35,.95,dot(-l,uLampD)); return uLampC*c*(.25+.75*max(0.,dot(l,n)))/(1.+.32*d*d); }
-vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
+vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; if(uMist>0.) d*=1.+uMist*sin(w.x*.55+uTime*.23+1.7*sin(w.z*.33-uTime*.14))*sin(w.z*.47-uTime*.18+w.y*.9); c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
 
 export const worldMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; uniform float uPower; uniform vec3 uTint[${Object.keys(TINTS).length + 1}]; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${HEAD}${MIRV}
@@ -143,7 +143,7 @@ export async function loadTextures(renderer) {
 }
 
 export class LevelView {
-  constructor(scene) { this.scene = scene; this.group = null; this.far = 40; this.id = null; this.t = 0; this.fl = [1, 1, 1]; this.power = 1; }
+  constructor(scene) { this.scene = scene; this.group = null; this.far = 40; this.id = null; this.t = 0; this.fl = [1, 1, 1]; this.power = 1; this.mist = null; this.range = 40; }
   async show(id) {
     const buf = await prefetch(id); this.clear(); this.id = id; const map = getMap(id), dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; const nv = h.nv, take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
     const pos = take(Int16Array, nv * 4), uv = take(Int16Array, nv * 2), nrm = take(Int8Array, nv * 4), lit = take(Uint8Array, nv * 4), fl = take(Uint8Array, nv * 4), index = take(Uint32Array, h.ni), g = (this.group = new THREE.Group());
@@ -160,8 +160,9 @@ export class LevelView {
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => m.geometry && m.geometry.dispose()); this.group = null; }
   /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */
   update(dt, eye, q, flash) {
-    if (!this.group) return; this.t += dt; const far = (this.meta.far || 40) * (0.65 + 0.35 * q); U.uFogD.value = 1.75 / far; U.uTime.value = this.t;
-    for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < (m.userData.near ? 7 + 6 * q : far); // clutter is only drawn close by
+    if (!this.group) return; this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? 0.17 : 0; // thick fog is part of the game: the same for everyone, however fast their headset
+    U.uFog.value.setRGB(...(M ? M.fog : this.meta.fog)); if (M) U.uFog.value.multiplyScalar(0.16 + 0.84 * this.power); U.uTime.value = this.t;
+    for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < (m.userData.near ? 7 + 6 * q : M ? far * 1.25 : far); // clutter is only drawn close by
     for (let g = 0; g < 3; g++) {
       const t = this.t * (1 + g * 0.13) + g * 37; let v = 1;
       if (flash === 1) v = 0.72 + 0.2 * Math.sin(t * 0.8) + 0.08 * Math.sin(t * 1.7);            // slow swell, never a flash
