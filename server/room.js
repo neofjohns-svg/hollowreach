@@ -37,7 +37,7 @@ export class Room {
   // ---------------------------------------------------------------- membership
   add(conn) {
     let slot = 0; while (this.members.has(slot)) slot++;
-    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, out: false, benchAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
+    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
     if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; this._bench(m); } else this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
     this.sync(); if (this.obj) this.sendObj(m); return m;
@@ -45,7 +45,7 @@ export class Room {
   rejoin(m, conn) {
     if (m.conn && m.conn !== conn) { m.conn.member = m.conn.room = null; m.conn.close(4001, 'Signed in elsewhere'); }
     m.conn = conn; m.connected = true; conn.member = m; conn.room = this;
-    if (m.out) this._bench(m); else this.spawn(m, m.v && m.v.pos ? { ...m.v.pos, yaw: m.yaw || 0 } : pick(this.map.spawns)); this.sync(); if (this.obj) this.sendObj(m);
+    if (m.out) this._bench(m); else { const { gone, bleedAt } = m; this.spawn(m, m.v && m.v.pos ? { ...m.v.pos, yaw: m.yaw || 0 } : pick(this.map.spawns)); Object.assign(m, { gone, bleedAt }); } /* arms do not grow back by reconnecting */ this.sync(); if (this.obj) this.sendObj(m);
     this.emit({ e: 'back', slot: m.slot });
   }
   drop(m) { // socket lost: hold the slot for a while
@@ -63,7 +63,7 @@ export class Room {
   /** Out of the round: off to the lobby, in front of the screen. */
   _bench(m) { const G = getMap('gym'), n = this.all.filter((q) => q.out && q !== m).length; m.out = true; this.spawn(m, G.bench[n % G.bench.length], 'gym'); }
   spawn(m, at, map = this.mapId) {
-    m.holding = m.held = null; m.gone = 0; if (map === this.mapId) m.out = false;
+    m.holding = m.held = null; m.gone = m.bleedAt = 0; if (map === this.mapId) m.out = false;
     m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, m.role); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
     this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
   }
@@ -72,7 +72,7 @@ export class Room {
   emit(o) { const s = JSON.stringify({ t: 'ev', ...o }); for (const m of this.all) if (m.conn) m.conn.raw(s); }
   sync() {
     const base = { t: 'room', code: this.code, public: this.public, phase: this.phase, map: this.mapId, endsAt: this.endsAt, huntAt: this.huntAt || 0, host: this.host, mode: this.mode, votes: this.tally(), scary: this.scary(),
-      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, gone: m.gone || undefined, out: m.out || undefined, held: m.held && { by: m.held.by.slot, hand: m.held.hand, part: m.held.part } })).concat(this.dummies ? this.dummies.list() : []) };
+      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, gone: m.gone || undefined, bleed: m.bleedAt || undefined, out: m.out || undefined, held: m.held && { by: m.held.by.slot, hand: m.held.hand, part: m.held.part } })).concat(this.dummies ? this.dummies.list() : []) };
     for (const m of this.all) this.send(m, { ...base, you: m.slot, muted: [...m.muted], gagged: m.gagged });
   }
   get host() { const l = this.live.map((m) => m.slot); return l.length ? Math.min(...l) : -1; }
@@ -90,7 +90,7 @@ export class Room {
         if (this.public || m.slot !== this.host || !['lobby', 'explore'].includes(this.phase)) return this.send(m, { t: 'err', m: 'Only the host of a private room can do that' });
         if (d.map === 'gym') { this.toLobby(); break; }
         if (!MAP_IDS.includes(d.map)) break; const beast = d.role === 'monster';
-        this.phase = 'explore'; this.mode = modeOf(d); this.setMap(d.map); this.obj = null; this.all.forEach((q) => { q.gone = 0; }); this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
+        this.phase = 'explore'; this.mode = modeOf(d); this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
       case 'grab': this.tryGrab(m, d); break;
       case 'grip': { const o = m.holding, k = o?.held.hand; if (!o || !m.body) return; o.held.part = Object.hasOwn(PULL, d.part) && !(o.gone & ARM[d.part]) ? d.part : undefined; o.held.q0 = wring(m.body.hands[k].q, m.body.hands[1 - k].q); this.emit({ e: 'grip', slot: o.slot, by: m.slot, part: o.held.part }); break; }
       case 'rip': this.tryRip(m, d.how); break;
@@ -173,17 +173,17 @@ export class Room {
   sendObj(to) { const o = { t: 'obj', ...this.obj, relays: this.obj.relays.map((r) => ({ i: r.i, p: +r.p.toFixed(2) })) }; if (to) this.send(to, o); else for (const m of this.all) this.send(m, o); this.objDirty = false; this.objSent = this.now; }
 
   tickRound(dt, now) {
-    this._tickHold(now); for (const m of this.all) if (m.role === 'ghost' && !m.out && now >= m.benchAt) { this._bench(m); this.sync(); } // a moment to see what became of them first
+    this._tickHold(now); this._tickBleed(now); for (const m of this.all) if (m.role === 'ghost' && !m.out && now >= m.benchAt) { this._bench(m); this.sync(); } // a moment to see what became of them first
     const O = this.obj, runners = this.runnersAlive().filter((m) => !m.held), H = this.map;
     for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt;
     // relays: lay a hand on the pad
     for (const r of O.relays) if (r.p < 1) {
-      const P = H.relays[r.i], on = runners.filter((m) => m.body && m.connected && m.body.hands.some((h) => dist(h.p, P) < R.relayReach));
+      const P = H.relays[r.i], on = runners.filter((m) => m.body && m.connected && m.body.hands.some((h, i) => !(m.gone & (1 << i)) && dist(h.p, P) < R.relayReach));
       if (on.length) { r.p = Math.min(1, r.p + (dt / R.relayTime) * (on.length > 1 ? 1.6 : 1)); this.objDirty = true; if (r.p >= 1) { for (const m of on) m.g.relays++; this.emit({ e: 'relay', i: r.i, by: on.map((m) => m.slot) }); this._progress(); } }
     }
     // ember cells: touch to take, bring to any gate
     for (const c of O.cells) {
-      if (c.s === 'home' || c.s === 'drop') { const m = runners.find((q) => q.body && q.connected && !O.cells.some((k) => k.by === q.slot) && (dist(q.body.head.p, c.pos) < R.cellReach || q.body.hands.some((h) => dist(h.p, c.pos) < R.cellReach))); if (m) { c.s = 'carry'; c.by = m.slot; this.emit({ e: 'take', slot: m.slot }); this.objDirty = true; this.sendObj(); } }
+      if (c.s === 'home' || c.s === 'drop') { const m = runners.find((q) => q.body && q.connected && !O.cells.some((k) => k.by === q.slot) && (dist(q.body.head.p, c.pos) < R.cellReach || q.body.hands.some((h, i) => !(q.gone & (1 << i)) && dist(h.p, c.pos) < R.cellReach))); if (m) { c.s = 'carry'; c.by = m.slot; this.emit({ e: 'take', slot: m.slot }); this.objDirty = true; this.sendObj(); } }
       else if (c.s === 'carry') { const m = this.members.get(c.by); if (m && m.body && H.exits.some((e) => dist(e, m.body.head.p) < R.deliverReach)) { c.s = 'done'; c.by = -1; m.g.cells++; this.emit({ e: 'deliver', slot: m.slot }); this.sendObj(); this._progress(); } }
     }
     // extraction
@@ -195,7 +195,7 @@ export class Room {
   }
   _progress() { const O = this.obj; if (O.open < 0 && O.relays.every((r) => r.p >= 1) && O.cells.every((c) => c.s === 'done')) { O.open = randomInt(this.map.exits.length); this.emit({ e: 'gate', i: O.open }); this.sendObj(); } }
   _dropCell(m) { if (!this.obj) return; for (const c of this.obj.cells) if (c.s === 'carry' && c.by === m.slot) { c.s = 'drop'; c.by = -1; const p = m.body ? m.body.head.p : m.v.pos; c.pos = { x: p.x, y: p.y - 0.3, z: p.z }; this.objDirty = true; } if (this.objDirty && this.members.size) this.sendObj(); }
-  _ghost(m) { this._dropCell(m); m.alive = false; m.role = 'ghost'; m.benchAt = this.now + R.benchAfter * 1000 * (this.srv.fast ? 0.3 : 1); this.send(m, { t: 'ghost' }); }
+  _ghost(m) { this._dropCell(m); m.alive = false; m.role = 'ghost'; m.bleedAt = 0; m.benchAt = this.now + R.benchAfter * 1000 * (this.srv.fast ? 0.3 : 1); this.send(m, { t: 'ghost' }); }
 
   // ---------------------------------------------------------------- the Hush's hands
   /** A grab claim is checked against rewound positions, reach, line of sight and cooldown. */
@@ -216,30 +216,32 @@ export class Room {
     for (const q of body.hands) if (!(dist(q.p, p) < 1.7)) return; o.body = { head: { p: h, q: body.head.q }, hands: body.hands.map(mv) }; o.flags = 0; o.hist.push({ t: this.now, body: o.body }); while (this.now - o.hist[0].t > 700) o.hist.shift();
   }
   _tickHold(now) { const m = this.monster, o = m?.holding; if (!o) return; if (o.body) this._carry(o, o.body); if (now - o.held.at > R.holdMax * 1000) this._letGo(m); }
-  /** The other hand has done its work: the head, an arm or everything below the waist pulled away, or the neck wrung. An arm does not kill by itself, but nobody who has lost one gets away. */
+  /** The other hand has done its work: the head, an arm or everything below the waist pulled away, or the neck wrung. An arm does not kill at once: they bleed out in a minute, wherever they have got to by then. */
   tryRip(m, how) {
     const now = this.now, o = m.holding; if (!o || !m.body || !this.hunting) return; const [a, b] = m.body.hands, k = o.held.hand, part = o.held.part, snap = how === 'snap'; if (!snap && !Object.hasOwn(PULL, how)) how = 'head';
     if (now - o.held.at < R.holdMin * 1000 || (snap ? part !== 'head' || twistOf(wring(m.body.hands[k].q, m.body.hands[1 - k].q), o.held.q0) < R.snapTwist * 0.75 || dist(a.p, b.p) > 2 : dist(a.p, b.p) < R.ripSpread * 0.8 || (how !== 'head' && how !== part))) { this.srv.stats.ripRejected++; return; }
-    if (ARM[how]) { o.gone |= ARM[how]; o.held.at = now; o.held.part = undefined; this.emit({ e: 'limb', slot: o.slot, by: m.slot, hand: 1 - k, arm: how === 'armR' ? 1 : 0, pos: o.body.head.p, look: this.lookOf(o) }); this.sync(); return; } // a fresh grip, to take the other one or finish it
+    if (ARM[how]) { o.gone |= ARM[how]; o.bleedAt = o.gone === 3 ? Math.min(o.bleedAt, now + R.bleedBoth * 1000) : now + R.bleedFor * 1000; o.held.at = now; o.held.part = undefined; this.emit({ e: 'limb', bleed: o.bleedAt, slot: o.slot, by: m.slot, hand: 1 - k, arm: how === 'armR' ? 1 : 0, pos: o.body.head.p, look: this.lookOf(o) }); this.sync(); return; } // a fresh grip, to take the other one or finish it
     this._slay(m, o, how, k);
   }
   lookOf(o) { return this.members.has(o.slot) ? o.profile.loadout : o.look; }
+  /** Those who are short of an arm have only so long. */
+  _tickBleed(now) { for (const o of [...this.all, ...(this.dummies ? this.dummies.m.values() : [])]) if (o.bleedAt && now >= o.bleedAt && o.role === 'runner' && o.alive) this._slay(this.monster, o, 'bled', o.held?.hand ?? 0); }
   _slay(m, o, how, k) {
-    const now = this.now, pos = o.body.head.p, gone = o.gone; m.holding = null; o.held = null; m.grabAt = now; if (m.g.tags !== undefined) m.g.tags++; this.ripUntil = now + R.ripPause * 1000 * (this.srv.fast ? 0.2 : 1);
-    this.emit({ e: 'rip', how, slot: o.slot, by: m.slot, hand: 1 - k, body: k, gone: gone || undefined, pos, look: this.lookOf(o) }); o.gone = 0;
+    const now = this.now, pos = o.body?.head.p || o.v?.pos || o.pos, gone = o.gone; if (m?.holding === o) { m.holding = null; m.grabAt = now; } o.held = null; if (m?.g.tags !== undefined) m.g.tags++; this.ripUntil = now + R.ripPause * 1000 * (this.srv.fast ? 0.2 : 1);
+    this.emit({ e: 'rip', how, slot: o.slot, by: m?.slot ?? -1, hand: 1 - k, body: k, gone: gone || undefined, pos, look: this.lookOf(o) }); o.gone = o.bleedAt = 0;
     if (!this.members.has(o.slot)) this.dummies.kill(o, now); else if (this.inRound) this._ghost(o); else { o.alive = false; o.backAt = now + 3000; o.body = null; } // explore mode: back on their feet shortly
     this.sync(); this._checkEnd(now);
   }
-  /** Release whoever m is holding, or m themself if held. Let go of with an arm missing, they bleed out where they fall. */
+  /** Release whoever m is holding, or m themself if held. Whoever has an arm left crawls on with that. */
   _letGo(m, vel) {
-    const by = m.holding ? m : m.held?.by; if (!by) return; if (m === by && m.holding.gone && m.holding.body && this.hunting) return this._slay(by, by.holding, 'bled', by.holding.held.hand); by.holding.gone = 0; const o = by.holding, now = this.now, v = cleanVel(vel); by.holding = null; by.grabAt = now; const hd = heldHead(by.body ? by.body.hands[o.held.hand].p : o.body.head.p); o.held = null;
+    const by = m.holding ? m : m.held?.by; if (!by) return; const o = by.holding, now = this.now, v = cleanVel(vel); by.holding = null; by.grabAt = now; const hd = heldHead(by.body ? by.body.hands[o.held.hand].p : o.body.head.p); o.held = null;
     // put them down on the monster's side of any wall
     const e = by.body ? by.body.head.p : hd, d = { x: hd.x - e.x, y: hd.y - e.y, z: hd.z - e.z }, w = this.members.has(o.slot) ? o.v.w : this.dummies.w, hit = w.sphereCast(e, 0.2, d), k = hit ? hit.t : 1, pos = { x: e.x + d.x * k, y: e.y + d.y * k, z: e.z + d.z * k };
     if (this.members.has(o.slot)) { o.epoch = (o.epoch + 1) & 255; o.v.reset(pos, now); o.hist.length = 0; this.send(o, { t: 'correct', pos, epoch: o.epoch, why: 'freed', vel: v }); } else this.dummies.free(o, pos, v);
     this.emit({ e: 'free', slot: o.slot, by: by.slot }); this.sync();
   }
   tickExplore(dt, now) {
-    this._tickHold(now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
+    this._tickHold(now); this._tickBleed(now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
     if (this.dummies && this.dummies.tick(dt, now, this.monster?.body?.head.p)) this.sync();
   }
   _checkEnd(now = this.now) {
@@ -248,7 +250,7 @@ export class Room {
   }
   endRound(why) {
     // The Hush has only so long: whoever is still alive when time runs out has won.
-    for (const m of this.all) m.gone = 0; for (const m of this.all) this._letGo(m);
+    for (const m of this.all) this._letGo(m);
     const won = why === 'snuffed' ? 'monster' : 'runners'; this.phase = 'results'; this.endsAt = this.now + R.results * 1000 * (this.srv.fast || 1);
     const rows = this.all.filter((m) => m.g.survival !== undefined).map((m) => {
       const was = m.profile.id === this.lastMonster && (m.role === 'monster') ? 'monster' : 'runner'; m.g.win = was === 'monster' ? won === 'monster' : m.escaped || why === 'monsterleft' || (why === 'time' && m.alive); m.g.distance = m.v ? m.v.travel : 0;

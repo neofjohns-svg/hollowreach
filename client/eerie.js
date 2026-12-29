@@ -1,4 +1,4 @@
-// Horror mode: power cuts, noises with no cause, and someone standing at the edge of what you can see.
+// Horror mode: power cuts, noises with no cause, and, while the power is out, someone standing at the edge of what you can see.
 // None of it touches the game: nothing here can hurt, block or mislead about where the Hush is. Horror set to Mild turns it all off; Flickering lights set to Off keeps the power on.
 // The one exception is the fog, which closes in on every runner during a power cut, whatever their settings: it is slow, and it keeps those whose lights stay on from seeing further than the rest.
 import { settings } from './settings.js'; import { MASK_RUNNER } from '../shared/collision.js';
@@ -14,30 +14,34 @@ export const mains = (now, flash, horror) => {
   const c = flash && horror ? powerCut(now) : null; if (!c) return 1; const low = horror === 2 ? 0 : 0.015, left = c.len - c.t; if (flash === 1) return 1 - (1 - low) * Math.min(clamp(c.t / 1.3), clamp(left / 1.6));
   return (c.t < 0.7 || left < 0.9) && hash(Math.floor(now / 110)) > 0.5 ? 0.85 : low;
 };
+/** The face of the one who stands there: no more than a paleness in the dark. */
+const FACE = [0.5, 0.52, 0.47];
 export class Eerie {
   constructor(app) { this.app = app; this.reset(); }
-  reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 8 + Math.random() * 8; this.noise = 4 + Math.random() * 5; this.steps = null; this.queue = []; this.heard = []; this.copy = null; this.idle = 9; this.app.level.power = 1; this.app.sound?.duck(1); }
+  reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 0; this.cue = true; this.noise = 4 + Math.random() * 5; this.steps = null; this.queue = []; this.heard = []; this.copy = null; this.idle = 9; this.app.level.power = 1; this.app.sound?.duck(1); }
   update(dt, { eye, fwd, now, threat, on, beast, hush, see = 13 }) {
     const A = this.app, S = A.sound, h = settings.horror; if (!on || A.mode !== 'horror' || !A.map?.meta.horror) { if (this.power !== 1 || this.who || this.out) this.reset(); return; }
     this.dip = Math.max(0, this.dip - dt * 1.4); const want = hush ? 1 : mains(now, settings.flash, h) * (settings.flash ? 1 - 0.55 * this.dip : 1); this.power += (want - this.power) * Math.min(1, dt * (settings.flash === 2 ? 30 : 5)); if (Math.abs(this.power - want) < 0.002) this.power = want; A.level.power = this.power;
     const out = settings.flash > 0 && h > 0 && !!powerCut(now); if (out !== this.out) { this.out = out; S.duck(out ? 0 : 1); const [off, back] = A.map.meta.horror.power || ['dying', 'strike']; S.play(out ? off : back, null, { vol: 0.5 }); }
-    if (!h || beast) { this.who = null; return; } this.see = see; this.stand(dt, eye, fwd, threat, h); this.hear(dt, eye, fwd, threat, h);
+    if (!h || beast) { this.who = null; return; } this.see = see; this.stand(dt, eye, fwd, threat, h, powerCut(now)); this.hear(dt, eye, fwd, threat, h);
   }
   /** Can the player see from their eye to someone's chest at a spot? */
   clear(eye, p) { const d = { x: p.x - eye.x, y: (p.y || 0) + 1.5 - eye.y, z: p.z - eye.z }, hit = this.app.loco.world.sphereCast(eye, 0.05, d, MASK_RUNNER); return !hit || hit.t > 0.96; }
-  stand(dt, eye, fwd, threat, h) {
+  /** Only while the power is out, and gone before it is back. */
+  stand(dt, eye, fwd, threat, h, cut) {
+    if (!cut || cut.len - cut.t < 1) { this.who = null; this.cue = true; return; } if (this.cue) { this.cue = false; this.next = 2.5 + Math.random() * (h === 2 ? 3 : 7) - cut.t; }
     const W = this.who; if (W) {
       const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; W.seen += look > 0.94 ? dt : 0; W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
-      if (d < Math.max(3.6, this.see * 0.36) || W.seen > 2.4 || threat > 0.5) { this.who = null; this.next = (h === 2 ? 7 : 13) + Math.random() * 13; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } return; }
-      if (W.age > 11 || W.lost > 0.6) { this.who = null; this.next = 4 + Math.random() * 8; return; }
-      this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz), 1); return;
+      if (d < Math.max(3.6, this.see * 0.36) || W.seen > 2.4 || threat > 0.5) { this.who = null; this.next = (h === 2 ? 4 : 7) + Math.random() * 5; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } return; }
+      if (W.age > 11 || W.lost > 0.6) { this.who = null; this.next = 2 + Math.random() * 3; return; }
+      this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz), 1, FACE, Math.min(1, W.age * 1.2) * Math.min(1, cut.len - cut.t)); return;
     }
-    if ((this.next -= dt) > 0 || threat > 0.3) return; this.next = 1.5; const p = this.place(eye, fwd); if (p) this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0 };
+    if ((this.next -= dt) > 0 || threat > 0.3) return; this.next = 0.6; const p = this.place(eye, fwd); if (p) this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0 };
   }
-  /** Somewhere to stand near the limit of sight, where the fog leaves only a shape: in a doorway if the map has them, else on any clear bit of floor. */
+  /** Somewhere to stand near the limit of sight, where the fog leaves only a shape: in a doorway if there is one, else on any clear bit of floor. */
   place(eye, fwd) {
-    const lo = this.see * 0.5, hi = this.see * 0.86, D = this.app.map.doorways, W = this.app.loco.world; if (D) { if (Math.abs(eye.y - 1) > 2) return null; return D.filter((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz); return d > lo && d < hi && (dx * fwd.x + dz * fwd.z) / d > 0.6; }).sort(() => Math.random() - 0.5).slice(0, 6).find((p) => this.clear(eye, p)) || null; }
-    for (let k = 0; k < 8; k++) { const q = spot(eye, fwd, R(lo, hi), R(-0.75, 0.75), 0.5), d = { x: q.x - eye.x, y: q.y - eye.y, z: q.z - eye.z }; if (W.sphereCast(eye, 0.25, d, MASK_RUNNER)) continue; const g = W.sphereCast(q, 0.06, { x: 0, y: -4.5, z: 0 }, MASK_RUNNER); if (!g || g.ny < 0.8) continue; const p = { x: q.x, y: q.y - 4.5 * g.t - 0.06, z: q.z }; if (W.sphereCast({ x: p.x, y: p.y + 0.45, z: p.z }, 0.2, { x: 0, y: 1.6, z: 0 }, MASK_RUNNER) || !this.clear(eye, p)) continue; return p; }
+    const lo = Math.max(4.3, this.see * 0.5), hi = Math.max(6.2, this.see * 0.86), D = this.app.map.doorways, W = this.app.loco.world; if (D && Math.abs(eye.y - 1) <= 2) { const at = D.filter((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz); return d > lo && d < hi && (dx * fwd.x + dz * fwd.z) / d > 0.6; }).sort(() => Math.random() - 0.5).slice(0, 6).find((p) => this.clear(eye, p)); if (at) return at; }
+    for (let k = 0; k < 16; k++) { const q = spot(eye, fwd, R(lo, hi), R(-0.85, 0.85), 0.5), d = { x: q.x - eye.x, y: q.y - eye.y, z: q.z - eye.z }; if (W.sphereCast(eye, 0.25, d, MASK_RUNNER)) continue; const g = W.sphereCast(q, 0.06, { x: 0, y: -4.5, z: 0 }, MASK_RUNNER); if (!g || g.ny < 0.8) continue; const p = { x: q.x, y: q.y - 4.5 * g.t - 0.06, z: q.z }; if (W.sphereCast({ x: p.x, y: p.y + 0.45, z: p.z }, 0.2, { x: 0, y: 1.6, z: 0 }, MASK_RUNNER) || !this.clear(eye, p)) continue; return p; }
     return null;
   }
   /** The player put a hand down. If something is copying them, it takes a step too, a moment later. */

@@ -4,7 +4,7 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. It has three and a half minutes to kill everybody. Relight the relays, bring ember cells to a gate and get out when it opens, or simply outlive it. Once a minute, everybody shows through the walls for a few seconds. Whoever is out goes to the lobby and watches the rest on a screen, through the eyes of the Hush and of a survivor.
 
-Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, footsteps and other noises with nobody making them, someone standing at the edge of the fog, and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
+Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, footsteps and other noises with nobody making them, someone standing in the dark while the power is out, and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
 
 ## Play it on a headset
 
@@ -45,7 +45,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | Hands | Push off anything solid to move. There is no walking stick |
 | Right stick | Turn (snap 30/45/60, smooth or off) |
 | X / Y | Menu / mute your microphone |
-| Side grips | The Hush: grab someone. The other hand pulls off the head or an arm, tears them in half at the waist, or twists the head to snap the neck |
+| Side grips | The Hush: grab someone. The other hand pulls off the head or an arm, tears them in half at the waist, or twists the head to snap the neck. Whoever loses an arm can still crawl away on the other, and bleeds to death a minute later |
 | Trigger | Choose in menus |
 | A | Runners: flashlight on and off. The Hush: rush. In front of the lobby screen: next survivor |
 

@@ -7,6 +7,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Horror mode footsteps: the ones that copy your own hands feel in time with you, and stop two steps late
+- [ ] One arm: crawling, climbing and jumping with only the left or only the right feels natural, never throws you backwards; the pounding red edge is tense, not sickening; the countdown is easy to read on either wrist
 - [ ] Rounds of 3:30 feel right for both sides; the glow through the walls once a minute is easy to read and not uncomfortable
 - [ ] The Hush's eyes glow like two lights in the dark and in fog, and do not give it away too early
 - [ ] The lobby screen: 72 FPS holds in front of it on Quest 2, both pictures are smooth and easy to read, and watching a moving view causes no discomfort

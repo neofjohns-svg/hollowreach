@@ -7,7 +7,7 @@ export class Dummies {
     for (let i = 0; i < R.dummies; i++) { const look = { hat: 'none', body: keys(BODIES)[i % keys(BODIES).length], flame: keys(FLAMES)[i % keys(FLAMES).length] }; const d = { slot: 200 + i, role: 'runner', alive: true, connected: true, held: null, hist: [], look, name: `Dummy ${i + 1}`, yaw: rnd() * 6.28, t: rnd() * 9, turnAt: 0, vel: { x: 0, y: 0, z: 0 }, backAt: 0 }; this.m.set(d.slot, d); this.place(d, free[i % free.length], now); }
   }
   get(slot) { return this.m.get(slot); }
-  place(d, p, now) { d.pos = { x: p.x, y: p.y, z: p.z }; d.vel = { x: 0, y: 0, z: 0 }; d.alive = true; d.held = null; d.gone = 0; d.hist.length = 0; this.pose(d, now); }
+  place(d, p, now) { d.pos = { x: p.x, y: p.y, z: p.z }; d.vel = { x: 0, y: 0, z: 0 }; d.alive = true; d.held = null; d.gone = d.bleedAt = 0; d.hist.length = 0; this.pose(d, now); }
   pose(d, now) { // crawls on its arms like a player would
     const f = { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, r = { x: -f.z, z: f.x }, p = d.pos, q = Q(d.yaw), hand = (s) => { const a = d.t * 7 + (s > 0 ? Math.PI : 0), k = Math.cos(a) * 0.3; return { p: { x: p.x + r.x * 0.24 * s + f.x * k, y: p.y - 0.43 + Math.max(0, Math.sin(a)) * 0.2, z: p.z + r.z * 0.24 * s + f.z * k }, q }; };
     d.body = { head: { p: { ...p }, q }, hands: [hand(-1), hand(1)] }; d.hist.push({ t: now, body: d.body }); while (now - d.hist[0].t > 700) d.hist.shift();
@@ -20,7 +20,7 @@ export class Dummies {
     for (const d of this.m.values()) {
       if (!d.alive) { if (now > d.backAt) { const s = [...this.home].sort((a, b) => (mon ? dist(b, mon) - dist(a, mon) : 0)); this.place(d, s[randomInt(Math.min(4, s.length))], now); back = true; } continue; }
       if (d.held) { d.pos = { ...d.body.head.p }; continue; }
-      const near = mon ? dist(mon, d.pos) : 99, run = near < 6 && lineOk(this.w, mon, d.pos); let sp = run ? 2.6 : 0.7;
+      const near = mon ? dist(mon, d.pos) : 99, run = near < 6 && lineOk(this.w, mon, d.pos); let sp = (run ? 2.6 : 0.7) * [1, 0.6, 0.6, 0][d.gone];
       if (run && now > d.turnAt) { d.yaw = Math.atan2(mon.x - d.pos.x, mon.z - d.pos.z) + rnd() - 0.5; d.turnAt = now + 500; } else if (now > d.turnAt) { d.yaw += (rnd() - 0.5) * 2.4; d.turnAt = now + 1500 + rnd() * 2500; }
       if (!run && Math.sin(d.t * 0.9 + d.slot) < -0.2) sp = 0; d.t += dt * (0.25 + sp * 0.5); const v = d.vel, air = !this.floor(d, EYE + 0.06);
       if (!air && sp) for (let k = 0; k < 8 && !this.ahead(d); k++) { d.yaw += 0.8; d.turnAt = now + 600; } // keep away from drops
@@ -36,7 +36,7 @@ export class Dummies {
   ahead(d) { return [0.35, 0.7].every((r) => this.w.sphereCast({ x: d.pos.x - Math.sin(d.yaw) * r, y: d.pos.y, z: d.pos.z - Math.cos(d.yaw) * r }, 0.05, { x: 0, y: -EYE - 0.7, z: 0 })); }
   /** Height above the floor if there is one within `max`, else 0. */
   floor(d, max) { const h = this.w.sphereCast(d.pos, 0.1, { x: 0, y: -(max - 0.1), z: 0 }); return h ? h.t * (max - 0.1) + 0.1 : 0; }
-  list() { return [...this.m.values()].map((d) => ({ slot: d.slot, name: d.name, level: 0, look: d.look, role: 'runner', alive: d.alive, escaped: false, ready: false, on: true, bot: true, gone: d.gone || undefined, held: d.held && { by: d.held.by.slot, hand: d.held.hand, part: d.held.part } })); }
+  list() { return [...this.m.values()].map((d) => ({ slot: d.slot, name: d.name, level: 0, look: d.look, role: 'runner', alive: d.alive, escaped: false, ready: false, on: true, bot: true, gone: d.gone || undefined, bleed: d.bleedAt || undefined, held: d.held && { by: d.held.by.slot, hand: d.held.hand, part: d.held.part } })); }
   snap() { return [...this.m.values()].filter((d) => d.alive && d.body).map((d) => ({ slot: d.slot, body: d.body, m: d, flags: F_GROUND })); }
 }
 const lineOk = (w, a, b) => !w.sphereCast(a, 0.02, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });

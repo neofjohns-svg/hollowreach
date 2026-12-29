@@ -26,6 +26,10 @@ export const DEFAULTS = {
   launchPush: 0.15,        // once the hand has pushed it this far off a floor...
   launchPushWall: 0.2,     // ...or off a wall, where most contacts are catches and climbing holds
   maxPush: 14,             // hands never move the body faster than this (m/s): absorbs tracking glitches
+  lameLift: 1.3,           // on one arm nothing holds the body down: a hand landing on the floor lifts it no faster than this (m/s), and stays down to pull...
+  lameJump: 0.42,          // ...unless it means to push this far, which is a jump...
+  lamePace: 2.7,           // one arm drags the body along at this speed (m/s) at most
+  lameLeap: 2.8,             // ...if a weaker one than with two
   unstickDist: 0.22,       // a hand caught behind an edge comes free once the controller is this far away in the open
   handRadius: 0.055,
   headRadius: 0.19,
@@ -56,7 +60,7 @@ export class Locomotor {
     this.rig = v3(); this.yaw = 0;
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
-    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, carry: false }));
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, rise: 0, carry: false, lost: false })); // lost: there is no such arm any more
     this.grounded = false; this.inWater = 0; this.sinceHand = 9; this.stand = 1; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
@@ -185,11 +189,12 @@ export class Locomotor {
     want.x += this.rig.x; want.y += this.rig.y; want.z += this.rig.z;
 
     // 2. hands: how far must the body move so that blocked hands stay on their anchor?
+    const lame = this.hands[0].lost !== this.hands[1].lost;
     const mv = set(T.mv, 0, 0, 0); let n = 0, launched = false, touchN = null;
     if (wasFree) { copy(this.glide, this.vel); copy(this.entry, this.vel); this.fresh = true; }
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, want);
-      if (h.ghost || h.carry) continue;
+      if (h.ghost || h.carry || h.lost) continue;
       const local = rotY(sub(input.hands[i], h.prevLocal, T.a), this.yaw, v3()); // the arm's own motion this frame
       const lifting = dot(local, h.normal) > p.liftSpeed * s * dt;
       w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
@@ -209,11 +214,15 @@ export class Locomotor {
       if (hit || held) {
         if (h.was) sub(h.pos, t, h.off); else sub(out, t, h.off);
         if (h.skin) madd(h.off, h.normal, -dot(h.off, h.normal)); // drag along the surface, never towards it
+        let hold = false; if (lame && h.normal.y > 0.6) {
+          if (!h.was) h.rise = 0; const jump = h.rise + h.off.y > p.lameJump * s, e = this.entry, eh = Math.hypot(e.x, e.z), back = eh > 0.4 ? (h.off.x * e.x + h.off.z * e.z) / eh : 0; hold = !jump;
+          h.off.y = Math.min(h.off.y, (jump ? p.lameLeap : p.lameLift) * s * dt); h.rise += Math.max(0, h.off.y); if (hold && back < 0) { h.off.x -= (back * e.x) / eh; h.off.z -= (back * e.z) / eh; } // still reaching forward as it lands: that is not a push backwards
+        }
         // Surfaces only push. Once the body is leaving faster than this hand still pushes, the push is over:
         // the hand comes free and the launch keeps its speed, even though a real arm slows before it stops.
         const leave = dot(this.vel, h.normal), push = dot(h.off, h.normal);
         h.push = h.was ? h.push + push : 0;
-        if (h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && dot(h.off, this.vel) < 0.75 * dot(this.vel, this.vel) * dt) { launched = true; continue; }
+        if (!hold && h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && dot(h.off, this.vel) < 0.75 * dot(this.vel, this.vel) * dt) { launched = true; continue; }
         touchN = h.normal; h.touching = true; n++;
         mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z;
         if (!h.was) {
@@ -223,7 +232,7 @@ export class Locomotor {
       }
     }
     if (n === 2) scale(mv, 0.5);
-    const ml = len(mv), mm = (this.pace ? this.pace * this.boost : p.maxPush * s) * dt; if (ml > mm) scale(mv, mm / ml);
+    const ml = len(mv), mm = (this.pace ? this.pace * this.boost : p.maxPush * s) * dt; if (lame && touchN?.y > 0.6) { const v = Math.hypot(mv.x, mv.z), top = p.lamePace * s * dt; if (v > top) { mv.x *= top / v; mv.z *= top / v; } } if (ml > mm) scale(mv, mm / ml);
     if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { this.fresh = false; this.hist.length = 0; this.hist.push({ x: 0, y: 0, z: 0, dt: 0.006 }); } } // measure this push, not the flight before it
     else if (!wasFree) madd(mv, this.vel, dt); // just let go: keep moving this very frame
     this.sinceHand = n ? 0 : this.sinceHand + dt;
@@ -270,6 +279,7 @@ export class Locomotor {
     // 6. final hand positions relative to where the body really ended up
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, this.head);
+      if (h.lost) { set(h.pos, this.head.x, this.head.y - 0.24 * s, this.head.z); h.touching = h.ghost = false; copy(h.prevLocal, input.hands[i]); continue; } // a stump, at the shoulder
       if (h.carry) { this._placeHand(i); h.touching = false; copy(h.prevLocal, input.hands[i]); continue; } // holding something: not for walking
       if (h.ghost) { h.ghost = this._placeHand(i); copy(h.prevLocal, input.hands[i]); continue; }
       const d = sub(t, h.pos, v3());
@@ -328,7 +338,7 @@ export class Locomotor {
       this.vel.y += clamp(q[4] + 0.1 - h.y, -0.3, 1) * 5 * f * dt;    // float with the head near the surface
       for (let i = 0; i < 2; i++) {                                 // swim: pulling water pushes you
         const k = this.hands[i];
-        if (k.touching || k.pos.y > q[4]) continue;
+        if (k.touching || k.lost || k.pos.y > q[4]) continue;
         const d = rotY(sub(input.hands[i], k.prevLocal, T.a), this.yaw, T.b);
         const sp = len(d) / dt;
         if (sp > 0.6 && sp < 12) madd(this.vel, d, -1.1 * f);
