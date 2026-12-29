@@ -46,7 +46,8 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 |---|---|
 | Hands | Push off anything solid to move. There is no walking stick |
 | Right stick | Turn (snap 30/45/60, smooth or off) |
-| X / Y | Menu / mute your microphone |
+| Menu button (three lines, left hand) | Menu. X does the same until this has worked once on a headset, and after that when held |
+| Y | Mute your microphone |
 | Side grips | The Hush: grab someone. The other hand pulls off the head or an arm, tears them in half at the waist, or twists the head to snap the neck. Only the head and the neck kill at once: whoever loses anything else has a minute to live, halved by every further part, and can crawl away on what is left |
 | Trigger | Choose in menus |
 | A | Runners: flashlight on and off. The Hush: rush. In front of the lobby screen: next survivor |

@@ -184,7 +184,9 @@ class App {
   }
   buttons(dt) {
     const B = (i, k) => !!this.gp[i]?.buttons[k]?.pressed, edge = (n, v) => { const o = this['_' + n]; this['_' + n] = v; return v && !o; }, R = this.raw; R.sq = [B(0, 1), B(1, 1)]; const tr = [edge('t0', B(0, 0)), edge('t1', B(1, 0))]; if (this.calib) { this.calib.t += dt; if (B(0, 0) && B(1, 0) && this.calib.t > 0.6) this.finishCalibration(); else if (this.calib?.t > 30) this.calib = null; R.trig = [false, false]; } else R.trig = tr;
-    if (edge('x', B(0, 4))) this.ui.open ? this.closeMenu() : this.openMenu(this.room ? 'room' : 'home'); if (edge('y', B(0, 5))) { settings.mic = !settings.mic; save(); this.ui.toast(settings.mic ? 'Microphone open' : 'Microphone muted', 1.6); this.ui.dirty = true; }
+    // The menu button (three lines, left hand) is eighth in the standard layout and thirteenth where touch sensors come before it. Some headsets keep it to themselves, so X does the same until that button has worked once; from then on only a long press does.
+    const n = this.gp[0]?.buttons.length || 0, key = edge('m', n === 8 ? B(0, 7) : n > 12 && B(0, 12)), X = B(0, 4), was = this.xHeld || 0, tap = edge('x', X) && !settings.menuKey; this.xHeld = X ? was + dt : 0; if (key && !settings.menuKey) { settings.menuKey = true; save(); this.ui.dirty = true; }
+    if (key || tap || (settings.menuKey && was < 0.8 && this.xHeld >= 0.8)) this.ui.open ? this.closeMenu() : this.openMenu(this.room ? 'room' : 'home'); if (edge('y', B(0, 5))) { settings.mic = !settings.mic; save(); this.ui.toast(settings.mic ? 'Microphone open' : 'Microphone muted', 1.6); this.ui.dirty = true; }
     if (edge('a', B(1, 4))) { if (this.role === 'monster' && this.net.now() >= this.abilityReady) this.net.send({ t: 'ability' }); else if (this.away) { if (this.screen.next()) this.sound.play('torch', null, { vol: 0.4 }); } else if (this.role === 'ghost') this.nextView(); else if (this.role === 'runner') this.flashlight(!this.torch); }
     const ax = this.gp[1]?.axes, x = ax ? (ax.length > 2 ? ax[2] : ax[0]) : 0, t = settings.turn; if (t === 'smooth') { if (Math.abs(x) > 0.25) this.loco.turn(-Math.sign(x) * (Math.abs(x) - 0.2) * 2.4 * dt, this.input); } else if (t !== 'off') { if (Math.abs(x) > 0.7 && !this.turned) { this.turned = true; this.loco.turn((-Math.sign(x) * parseInt(t.slice(4)) * Math.PI) / 180, this.input); this.turnFade = 0.12; } else if (Math.abs(x) < 0.4) this.turned = false; }
   }
@@ -194,7 +196,7 @@ class App {
 
   frame(t, frame) {
     const cpu0 = performance.now(), dt = clamp((t - (this.last || t - 14)) / 1000, 0.001, 0.1), gap = this.last ? t - this.last : 0; this.last = t; if (!frame || !this.readTracking(frame)) return; const R = this.raw, L = this.loco;
-    if (!this.started) { this.started = true; this.openMenu(this.room ? 'room' : 'home'); if (!this.calibrated) this.ui.toast('Your hands move you. Press X for the menu', 5); }
+    if (!this.started) { this.started = true; this.openMenu(this.room ? 'room' : 'home'); if (!this.calibrated) this.ui.toast(settings.menuKey ? 'Your hands move you. The left menu button opens the menu' : 'Your hands move you. For the menu: left menu button, or X', 5); }
     if (!this.calibrated && this.headSamples.length < 60) { this.headSamples.push(R.head.p.y); const s = [...this.headSamples].sort((a, b) => a - b); this.eye = Math.max(0.7, s[Math.floor(s.length * 0.7)]); } else if (this.calibrated) this.eye = settings.eye;
     // tracking -> body space
     const role = ROLES[this.role] || ROLES.runner, k = settings.scale * role.size, sc = (v) => ({ x: v.x * k, y: v.y * k, z: v.z * k }); this.input = { head: sc(R.head.p), hands: R.hands.map((h) => sc(h.p)), crouch: clamp((R.head.p.y / this.eye) * 1.12, 0.45, 1) };
