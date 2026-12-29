@@ -1,6 +1,6 @@
 // Characters and interactive objects. Everything is instanced: ten players cost a handful of draws.
 import * as THREE from 'three'; import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { dynMat, dynMirror, nameMat, nameMirror, U } from './world.js'; import { Apes } from './ape.js'; import { HATS, BODIES, FLAMES, ROLES } from '../shared/rules.js';
+import { dynMat, dynMirror, nameMat, nameMirror, eyeMat, U } from './world.js'; import { Apes } from './ape.js'; import { HATS, BODIES, FLAMES, ROLES } from '../shared/rules.js'; import { HUSH } from '../shared/ape.js'; const EYE = HUSH.eye;
 const M = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 /** Coloured part. kind: 0 fixed colour, 1 player tint, 2 glowing with the player's flame, 3 wet flesh, 4 blood that dries, 5 skin. Fur strokes run down whichever side a face looks to. */
 const part = (g, c, kind, m) => {
@@ -89,8 +89,14 @@ const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(),
 /** What a flashlight gives: weak and yellowish, batteries on the way out. */
 export const BEAM = [1, 0.86, 0.6];
 const CAP = { splat: 170, run: 70, pool: 14, print: 70, mprint: 50, gib: 48, strip: 30, shard: 24, gut: 16, socket: 26, humerus: 14 };
+/** A pair of flares for every Hush there is to see (one, as a rule). */
+class Eyes {
+  constructor(scene, max = 8) { const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1); g.setAttribute('position', q.attributes.position); g.setIndex(q.index); this.at = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.way = new THREE.InstancedBufferAttribute(new Float32Array(max * 3), 3); g.setAttribute('iAt', this.at); g.setAttribute('iWay', this.way); g.instanceCount = 0; this.max = max; this.n = 0; this.mesh = new THREE.Mesh(g, eyeMat); this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.renderOrder = 6; scene.add(this.mesh); }
+  put(p, way, k) { if (this.n >= this.max) return; this.at.setXYZW(this.n, p.x, p.y, p.z, k); this.way.setXYZ(this.n++, way.x, way.y, way.z); }
+  end() { this.mesh.visible = this.n > 0; this.mesh.geometry.instanceCount = this.n; if (this.n) this.at.needsUpdate = this.way.needsUpdate = true; this.n = 0; }
+}
 export class Avatars {
-  constructor(scene) { this.b = {}; for (const k of Object.keys(GEO)) this.b[k] = new Batch(scene, k, CAP[k] || 12); this.scene = scene; this.apes = new Apes(scene); this.mine = null; this.glass = false; }
+  constructor(scene) { this.b = {}; for (const k of Object.keys(GEO)) this.b[k] = new Batch(scene, k, CAP[k] || 12); this.scene = scene; this.eyes = new Eyes(scene); this.apes = new Apes(scene); this.mine = null; this.glass = false; }
   /** The gorilla and the Hush arrive as files. */
   load(buf, hush) { this.apes.group = this.behind; this.apes.load(buf); if (hush) this.apes.load(hush, 'hush'); this.names = new Names(this.scene, nameMat, 16, this.apes.plate); if (this.behind) { this.names.twin(this.behind); this.myName = new Names(this.behind, nameMirror, 1, this.apes.plate); this.myName.mesh.renderOrder = -10; } }
   /** Draw everyone behind the glass as well, along with the player's own head and body, which nobody sees any other way. */
@@ -110,14 +116,15 @@ export class Avatars {
     let hands = p.hands, pull = null; const st = p.stretch, bloody = st?.gore ? Math.max(0, (f - 0.25) / 0.75) : 0; if (st?.part === 'armL' || st?.part === 'armR') { const i = st.part === 'armR' ? 1 : 0, s = V.set((i ? 1 : -1) * 0.172, -0.168, 0).applyMatrix4(TM), g = st.at.clone(); g.addScaledVector(d.copy(g).sub(s).normalize(), 0.12); hands = [...p.hands]; hands[i] = { p: g, q: p.hands[i].q }; pull = { arms: i ? [0, bloody] : [bloody, 0] }; if (bloody > 0.35) this.b.socket.put(J.copy(TM).multiply(SOCKET[i]).multiply(m4.makeScale(0.35 + 0.5 * bloody, bloody, 0.35 + 0.5 * bloody))); }
     else if (st?.part === 'half') { HIPS.copy(TM).premultiply(m4.makeTranslation(st.pull.x, st.pull.y, st.pull.z)); pull = { hips: HIPS, thin: 0.5 * f, waist: bloody }; if (bloody > 0.3) this.b.guts.put(J.copy(TM).multiply(WAIST).multiply(m4.makeScale(0.5 + 0.3 * bloody, 0.5 + bloody, 0.5 + 0.3 * bloody))); }
     const T = (performance.now() / 1000 + (p.id || 0) * 1.37) % 4.4, shut = p.stretch ? 0 : Math.max(0, 1 - Math.abs(T - 0.1) / 0.1), row = this.apes.pose({ trunk: TM, head: HM, hands, open: Math.max(p.mouth || 0, Math.min(1, f * 1.5)), shut, tint, flame: fl, glow: k * (1 + f), gore: G - (fur.fx && !p.ghost ? 2 : 0), pinch: neck ? 0.62 * f : 0, split, pull, off: armsOff(p.gone) }); if (p.gone && p.gore) for (const i of [0, 1]) if (p.gone & (1 << i)) this.b.socket.put(J.copy(TM).multiply(SOCKET[i]));
-    if (row < 0) return; this.apes.show(row, p.far, p.self);
+    if (row < 0) return; this.apes.show(row, p.far, p.self, this.apes, p.shown);
     const B = p.self ? (this.glass ? this.mine : null) : this.b, hat = HATS[p.look?.hat] && B?.[p.look.hat]; if (hat) hat.put(HM, tint, fl, k, G * 0.6); if (p.light && !p.ghost && !p.stretch) B?.torch.put(HM, tint, BEAM, 2.6); const names = p.self ? this.glass && this.myName : this.names; if (names && !p.ghost && !(st?.part === 'half' && f > 0.04)) names.put(TM, p.name);
   }
   /** The Hush, twice a gorilla's size. Its breathing, its restless fingers and the way its head jerks are only for show; hands and head are where they really are. */
   hush(p) {
     this.apes.glass = this.glass; const s = ROLES.monster.size, T = performance.now() / 1000 + (p.id || 0) * 3.1, rush = (p.glow || 0) > 1, k = Math.floor(T * 0.8), f = T * 0.8 - k, h = (n) => { const v = Math.sin(k * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); }, jerk = p.self ? 0 : h(1) > 0.5 && f < 0.09 ? 1 : h(2) > 0.7 && f > 0.13 && f < 0.19 ? -0.7 : 0;
     q.copy(p.head.q); if (!p.self) q.multiply(HUNCH.setFromEuler(TILT.set(jerk * (h(3) - 0.5) * 0.35, jerk * (h(4) - 0.5) * 0.5, 0.13 * Math.sin(T * 0.37) + jerk * (h(5) - 0.5) * 0.6))); HM.compose(p.head.p, q, sc.setScalar(s)); TM.compose(p.head.p, q.setFromAxisAngle(up, p.yaw), sc.setScalar(s));
-    const curl = [0, 1].map((i) => (p.grip?.[i] ? 0.95 : 0.1 + 0.09 * Math.sin(T * 1.9 + i * 2.2) + (h(6 + i) > 0.6 && f < 0.3 ? 0.22 * Math.sin(f * 10.5) : 0))), row = this.apes.stalk({ trunk: TM, head: HM, hands: p.hands, open: Math.min(1, p.jaw || 0), breath: Math.sin(T * (rush ? 5.5 : 1.7)), curl, flame: [1, 0.12, 0.05], glow: p.glow ?? 0.7, gore: p.gore || 0 }); if (row >= 0) this.apes.show(row, p.far, p.self, this.apes.hush);
+    const curl = [0, 1].map((i) => (p.grip?.[i] ? 0.95 : 0.1 + 0.09 * Math.sin(T * 1.9 + i * 2.2) + (h(6 + i) > 0.6 && f < 0.3 ? 0.22 * Math.sin(f * 10.5) : 0))), row = this.apes.stalk({ trunk: TM, head: HM, hands: p.hands, open: Math.min(1, p.jaw || 0), breath: Math.sin(T * (rush ? 5.5 : 1.7)), curl, flame: [1, 0.12, 0.05], glow: p.glow ?? 0.7, gore: p.gore || 0 }); if (row >= 0) this.apes.show(row, p.far, p.self, this.apes.hush, p.shown);
+    if (!p.self) { const B = (T * 0.23) % 1, open = Math.min(1, Math.abs(B - 0.5) / 0.018) * (0.92 + 0.08 * Math.sin(T * 9)); d.set(0, 0, -1).transformDirection(HM); for (const k of [-1, 1]) this.eyes.put(a.set(k * EYE[0], EYE[1], EYE[2] - 0.004).applyMatrix4(HM), d, open * (rush ? 1.5 : 1)); }
   }
   /** Blood on a surface, or a bit of someone. age 0 = fresh and shining, 1 = dry and brown. */
   mark(kind, pos, quat, scale, dry = 0) { m4.compose(pos, quat, typeof scale === 'number' ? sc.setScalar(scale) : sc.copy(scale)); this.b[kind].put(m4, [1 - 0.66 * dry, 1 + 1.6 * dry, 1 - 0.1 * dry], W, 1 - 0.92 * dry); }
@@ -135,7 +142,7 @@ export class Avatars {
     show({ trunk: TM, head: HM, hands, off: (whole ? 0 : OFF.head) | (kind === 'upper' ? OFF.hips : 0) | armsOff(x.gone) }); if (whole) hat(); if (!torn) return; if (!whole) B.stump.put(J.copy(TM).multiply(STUMP)); if (kind === 'upper') B.guts.put(J.copy(TM).multiply(WAIST)); for (const i of [0, 1]) if ((x.gone || 0) & (1 << i)) B.socket.put(J.copy(TM).multiply(SOCKET[i]));
   }
   object(kind, pos, yaw = 0, scale = 1, flame = W, k = 1) { q.setFromAxisAngle(up, yaw); Array.isArray(scale) ? sc.set(...scale) : sc.setScalar(scale); m4.compose(a.set(pos.x, pos.y, pos.z), q, sc); this.b[kind].put(m4, W, flame, k); }
-  flush() { for (const k in this.b) this.b[k].end(); for (const k in this.mine) this.mine[k].end(); this.names?.end(); this.myName?.end(); this.apes.end(); }
+  flush() { for (const k in this.b) this.b[k].end(); for (const k in this.mine) this.mine[k].end(); this.names?.end(); this.myName?.end(); this.eyes.end(); this.apes.end(); }
 }
 const glow = () => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, '#fff'); r.addColorStop(0.35, 'rgba(255,255,255,.6)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); };
 const drop = () => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.arc(16, 16, 13, 0, 7); g.fill(); return new THREE.CanvasTexture(c); };

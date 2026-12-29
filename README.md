@@ -2,7 +2,7 @@
 
 A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your legs. It runs in the headset's browser from a URL.
 
-2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. Relight the relays, bring ember cells to a gate, and get out when a gate opens.
+2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. It has three and a half minutes to kill everybody. Relight the relays, bring ember cells to a gate and get out when it opens, or simply outlive it. Once a minute, everybody shows through the walls for a few seconds. Whoever is out goes to the lobby and watches the rest on a screen, through the eyes of the Hush and of a survivor.
 
 Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, footsteps and other noises with nobody making them, someone standing at the edge of the fog, and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
 
@@ -47,7 +47,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | X / Y | Menu / mute your microphone |
 | Side grips | The Hush: grab someone. The other hand pulls off the head or an arm, tears them in half at the waist, or twists the head to snap the neck |
 | Trigger | Choose in menus |
-| A | Runners: flashlight on and off. The Hush: rush. Spectators: next player |
+| A | Runners: flashlight on and off. The Hush: rush. In front of the lobby screen: next survivor |
 
 ## How it is put together
 

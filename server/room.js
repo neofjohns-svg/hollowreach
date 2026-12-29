@@ -1,6 +1,6 @@
 // One lobby: membership, round state machine, objectives, grabs and kills, voice routing. 30 Hz.
 import { randomInt } from 'node:crypto';
-import { RULES as R, PULL, relaysNeeded, cellsNeeded, heldHead, wring, twistOf } from '../shared/rules.js';
+import { RULES as R, PULL, relaysNeeded, cellsNeeded, heldHead, wring, twistOf, revealed } from '../shared/rules.js';
 import { MAP_IDS, HORROR_MAPS, getMap } from '../shared/maps/index.js';
 import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, F_LIGHT, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
@@ -37,16 +37,15 @@ export class Room {
   // ---------------------------------------------------------------- membership
   add(conn) {
     let slot = 0; while (this.members.has(slot)) slot++;
-    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
+    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, out: false, benchAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
-    if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; }
-    this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
+    if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; this._bench(m); } else this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
     this.sync(); if (this.obj) this.sendObj(m); return m;
   }
   rejoin(m, conn) {
     if (m.conn && m.conn !== conn) { m.conn.member = m.conn.room = null; m.conn.close(4001, 'Signed in elsewhere'); }
     m.conn = conn; m.connected = true; conn.member = m; conn.room = this;
-    this.spawn(m, m.v && m.v.pos ? { ...m.v.pos, yaw: m.yaw || 0 } : pick(this.map.spawns)); this.sync(); if (this.obj) this.sendObj(m);
+    if (m.out) this._bench(m); else this.spawn(m, m.v && m.v.pos ? { ...m.v.pos, yaw: m.yaw || 0 } : pick(this.map.spawns)); this.sync(); if (this.obj) this.sendObj(m);
     this.emit({ e: 'back', slot: m.slot });
   }
   drop(m) { // socket lost: hold the slot for a while
@@ -61,17 +60,19 @@ export class Room {
   }
   close() { for (const m of this.all) if (m.conn) { m.conn.member = m.conn.room = null; } this.members.clear(); this.srv.rooms.delete(this.code); }
 
-  spawn(m, at) {
-    m.holding = m.held = null; m.gone = 0;
-    m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(this.mapId, m.role); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
-    this.send(m, { t: 'spawn', map: this.mapId, mode: this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
+  /** Out of the round: off to the lobby, in front of the screen. */
+  _bench(m) { const G = getMap('gym'), n = this.all.filter((q) => q.out && q !== m).length; m.out = true; this.spawn(m, G.bench[n % G.bench.length], 'gym'); }
+  spawn(m, at, map = this.mapId) {
+    m.holding = m.held = null; m.gone = 0; if (map === this.mapId) m.out = false;
+    m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, m.role); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
+    this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
   }
   // ---------------------------------------------------------------- messaging
   send(m, o) { if (m.conn) m.conn.json(o); }
   emit(o) { const s = JSON.stringify({ t: 'ev', ...o }); for (const m of this.all) if (m.conn) m.conn.raw(s); }
   sync() {
     const base = { t: 'room', code: this.code, public: this.public, phase: this.phase, map: this.mapId, endsAt: this.endsAt, huntAt: this.huntAt || 0, host: this.host, mode: this.mode, votes: this.tally(), scary: this.scary(),
-      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, gone: m.gone || undefined, held: m.held && { by: m.held.by.slot, hand: m.held.hand, part: m.held.part } })).concat(this.dummies ? this.dummies.list() : []) };
+      players: this.all.map((m) => ({ slot: m.slot, name: m.profile.name, level: this.srv.level(m.profile), look: m.profile.loadout, role: m.role, alive: m.alive, escaped: m.escaped, ready: m.ready, on: m.connected, gone: m.gone || undefined, out: m.out || undefined, held: m.held && { by: m.held.by.slot, hand: m.held.hand, part: m.held.part } })).concat(this.dummies ? this.dummies.list() : []) };
     for (const m of this.all) this.send(m, { ...base, you: m.slot, muted: [...m.muted], gagged: m.gagged });
   }
   get host() { const l = this.live.map((m) => m.slot); return l.length ? Math.min(...l) : -1; }
@@ -129,7 +130,7 @@ export class Room {
   onVoice(m, data) {
     if (m.gagged || !m.body) return; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1);
     for (const o of this.all) {
-      if (o === m || !o.conn || !o.body || o.muted.has(m.slot) || (o.role === 'ghost') !== (m.role === 'ghost')) continue;
+      if (o === m || !o.conn || !o.body || o.muted.has(m.slot) || (o.role === 'ghost') !== (m.role === 'ghost') || o.out !== m.out) continue;
       if (dist(o.body.head.p, m.body.head.p) > R.voiceRange) continue; o.conn.bin(out);
     }
   }
@@ -162,7 +163,7 @@ export class Room {
     this.dummies = null; this.ripUntil = 0;
     const ps = this.live; let pool = ps.filter((m) => m.profile.id !== this.lastMonster); if (ps.length < 3 || !pool.length) pool = ps; // random, but not twice running
     const mon = (this.srv.pickMonster && this.srv.pickMonster(ps)) || pick(pool); this.lastMonster = mon.profile.id; const scale = this.srv.fast || 1;
-    this.phase = 'play'; this.startAt = now; this.huntAt = now + R.headStart * 1000 * scale; this.endsAt = now + (R.roundTime + R.headStart) * 1000;
+    this.phase = 'play'; this.startAt = now; this.huntAt = now + R.headStart * 1000 * scale; this.endsAt = this.huntAt + R.roundTime * 1000;
     const sp = shuffle(this.map.spawns); let i = 0; const runners = ps.length - 1;
     for (const m of ps) { m.role = m === mon ? 'monster' : 'runner'; m.alive = true; m.escaped = false; m.extract = 0; m.g = { survival: 0, relays: 0, cells: 0, tags: 0, escapes: 0 }; m.abilityAt = -1e9; m.boostUntil = 0; const at = m === mon ? pick(this.map.monsterSpawns) : sp[i++ % sp.length]; if (m === mon) m.lair = { ...at }; this.spawn(m, at); }
     const nR = relaysNeeded(runners), nC = cellsNeeded(runners);
@@ -172,7 +173,8 @@ export class Room {
   sendObj(to) { const o = { t: 'obj', ...this.obj, relays: this.obj.relays.map((r) => ({ i: r.i, p: +r.p.toFixed(2) })) }; if (to) this.send(to, o); else for (const m of this.all) this.send(m, o); this.objDirty = false; this.objSent = this.now; }
 
   tickRound(dt, now) {
-    this._tickHold(now); const O = this.obj, runners = this.runnersAlive().filter((m) => !m.held), H = this.map;
+    this._tickHold(now); for (const m of this.all) if (m.role === 'ghost' && !m.out && now >= m.benchAt) { this._bench(m); this.sync(); } // a moment to see what became of them first
+    const O = this.obj, runners = this.runnersAlive().filter((m) => !m.held), H = this.map;
     for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt;
     // relays: lay a hand on the pad
     for (const r of O.relays) if (r.p < 1) {
@@ -193,7 +195,7 @@ export class Room {
   }
   _progress() { const O = this.obj; if (O.open < 0 && O.relays.every((r) => r.p >= 1) && O.cells.every((c) => c.s === 'done')) { O.open = randomInt(this.map.exits.length); this.emit({ e: 'gate', i: O.open }); this.sendObj(); } }
   _dropCell(m) { if (!this.obj) return; for (const c of this.obj.cells) if (c.s === 'carry' && c.by === m.slot) { c.s = 'drop'; c.by = -1; const p = m.body ? m.body.head.p : m.v.pos; c.pos = { x: p.x, y: p.y - 0.3, z: p.z }; this.objDirty = true; } if (this.objDirty && this.members.size) this.sendObj(); }
-  _ghost(m) { this._dropCell(m); m.alive = false; m.role = 'ghost'; this.send(m, { t: 'ghost' }); }
+  _ghost(m) { this._dropCell(m); m.alive = false; m.role = 'ghost'; m.benchAt = this.now + R.benchAfter * 1000 * (this.srv.fast ? 0.3 : 1); this.send(m, { t: 'ghost' }); }
 
   // ---------------------------------------------------------------- the Hush's hands
   /** A grab claim is checked against rewound positions, reach, line of sight and cooldown. */
@@ -245,11 +247,11 @@ export class Room {
     if (!mon) return this.endRound('monsterleft'); if (!left.length && now < this.ripUntil) return; if (!left.length) return this.endRound(esc * 2 >= this.runners0 && esc > 0 ? 'escaped' : 'snuffed'); if (now >= this.endsAt) return this.endRound('time');
   }
   endRound(why) {
-    // Time running out goes to the monster: hiding forever is not a win.
+    // The Hush has only so long: whoever is still alive when time runs out has won.
     for (const m of this.all) m.gone = 0; for (const m of this.all) this._letGo(m);
-    const won = why === 'escaped' || why === 'monsterleft' ? 'runners' : 'monster'; this.phase = 'results'; this.endsAt = this.now + R.results * 1000 * (this.srv.fast || 1);
+    const won = why === 'snuffed' ? 'monster' : 'runners'; this.phase = 'results'; this.endsAt = this.now + R.results * 1000 * (this.srv.fast || 1);
     const rows = this.all.filter((m) => m.g.survival !== undefined).map((m) => {
-      const was = m.profile.id === this.lastMonster && (m.role === 'monster') ? 'monster' : 'runner'; m.g.win = was === 'monster' ? won === 'monster' : m.escaped || why === 'monsterleft'; m.g.distance = m.v ? m.v.travel : 0;
+      const was = m.profile.id === this.lastMonster && (m.role === 'monster') ? 'monster' : 'runner'; m.g.win = was === 'monster' ? won === 'monster' : m.escaped || why === 'monsterleft' || (why === 'time' && m.alive); m.g.distance = m.v ? m.v.travel : 0;
       const gain = this.srv.profiles.award(m.profile, m.g); this.send(m, { t: 'reward', ...gain }); this.send(m, { t: 'profile', p: this.srv.profiles.view(m.profile) });
       const r = { slot: m.slot, name: m.profile.name, role: was, escaped: m.escaped, alive: m.alive, survival: Math.round(m.g.survival), tags: m.g.tags, relays: m.g.relays, cells: m.g.cells, xp: gain.xp }; m.g = {}; return r;
     });
@@ -268,9 +270,10 @@ export class Room {
   snapshot(now) {
     let doors = 0; this.doorState.forEach((s, i) => { if (s.open) doors |= 1 << i; });
     const list = this.all.filter((m) => m.body && m.connected).map((m) => ({ slot: m.slot, body: m.body, m, flags: m.flags | (now < m.boostUntil ? F_BOOST : 0) | (m.role === 'ghost' ? F_GHOST : 0) | (this.obj && this.obj.cells.some((c) => c.by === m.slot) ? F_CARRY : 0) })).concat(this.dummies ? this.dummies.snap() : []);
+    const show = this.inRound && revealed(now + 400, this.huntAt) + revealed(now, this.huntAt) > 0; // everyone, however far off, and a moment early
     for (const m of this.all) {
       if (!m.conn) continue; const ghost = m.role === 'ghost';
-      m.conn.bin(encodeSnap(now, doors, list.filter((e) => e.m !== m && (ghost || e.m.role !== 'ghost') && (ghost || !m.body || !this.inRound || dist(e.body.head.p, m.body.head.p) < R.interestRange))), true);
+      m.conn.bin(encodeSnap(now, doors, list.filter((e) => e.m !== m && (ghost || e.m.role !== 'ghost') && (ghost || !m.body || !this.inRound || show || dist(e.body.head.p, m.body.head.p) < R.interestRange))), true);
     }
   }
 }

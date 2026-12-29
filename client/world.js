@@ -5,7 +5,7 @@ const TEX = 256, LAYERS = 28, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
   uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 }, uMist: { value: 0 },
-  uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) }, uBeam: { value: new THREE.Color(0, 0, 0) },
+  uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) }, uBeam: { value: new THREE.Color(0, 0, 0) }, uShow: { value: 0 },
   uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
 const HEAD = `uniform vec4 uDynP[${MAXL}]; uniform vec3 uDynC[${MAXL}]; uniform vec3 uEye;
@@ -73,6 +73,7 @@ export const apeMat = new THREE.ShaderMaterial({
   void main(){ row=int(iRow+.5); R0=R1=R2=vec4(0.); add(bi.x,bw.x); add(bi.y,bw.y); add(bi.z,bw.z); vec3 p=position*1.02396875; vec4 q=vec4(p,1.),x=tex(47); vT=tex(45); vF=tex(46); vec4 w=vec4(dot(R0,q),dot(R1,q),dot(R2,q),1.);
     vec3 n=vec3(dot(R0.xyz,nrm.xyz),dot(R1.xyz,nrm.xyz),dot(R2.xyz,nrm.xyz)); vec3 isH=step(.5,bi.xyz)*step(bi.xyz,vec3(3.5)),isA=step(3.5,bi.xyz);
 #ifdef HUSH
+    if(col.a*255.>5.&&p.z<0.) w.xyz+=normalize(vec3(dot(R0.xyz,nrm.xyz),dot(R1.xyz,nrm.xyz),dot(R2.xyz,nrm.xyz)))*.011; // eyes, bigger than they were carved
     isA*=1.-step(9.5,bi.xyz)*step(bi.xyz,vec3(10.5));
     const vec3 SH=vec3(.225,-.12,.16);
 #else
@@ -120,7 +121,7 @@ export const hushMat = new THREE.ShaderMaterial({
 #ifdef OWN
     if(length(vW-uEye)<.34+.3*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)) discard; // its own arms, sweeping past its eyes, thin out instead of being cut open
 #endif
-    float k=vS.z; if(k>5.){ float q=max(dot(normalize(vN),normalize(uEye-vW)),0.); gl_FragColor=finish(vF.rgb*(.5+3.2*q*q*q)+vec3(.9,.5,.2)*vF.r*q*q*q*q*q*q,vW); } else {
+    float k=vS.z; if(k>5.){ float q=max(dot(normalize(vN),normalize(uEye-vW)),0.); vec3 e=vF.rgb*(1.1+4.*q*q*q)+vec3(1.4,.8,.3)*vF.r*q*q*q*q*q*q; gl_FragColor=vec4(mix(finish(e,vW).rgb,e,vP.z<0.?.55:0.),1.); } else {
       vec3 n=normalize(vN),v=normalize(uEye-vW),b=abs(vQ)+.08*sin(vP.yzx*vec3(151.,117.,133.)+vP.zxy*71.),P=vP*4.6,X=dFdx(P),Y=dFdy(P); vec2 u=P.xy,ux=X.xy,uy=Y.xy; if(b.y*.9>max(b.x,b.z)){ u=P.xz+.71; ux=X.xz; uy=Y.xz; } else if(b.x>b.z){ u=P.zy+.37; ux=X.zy; uy=Y.zy; }
       vec4 Z=textureGrad(uTex,vec3(u,27.),ux,uy); vec3 T=vec3(Z.r,Z.a,vS.w),c,hot=vec3(0.); float ao=vS.y*vS.y,wet; // relief, veins or cracks, blotches
       if(k>2.5){ wet=k>3.5?1.:.22; c=vC*(k>3.5?1.:.4+T.r); }
@@ -143,6 +144,17 @@ export const hushMat = new THREE.ShaderMaterial({
 /** The same materials for what is seen in a looking-glass. uEye is the reflected eye, so fog and shine come out right. */
 const mirU = { ...U, uEye: { value: new THREE.Vector3() }, uMir: { value: new THREE.Vector4() }, uMirZ: { value: 0 } }, behind = (m) => { const c = new THREE.ShaderMaterial({ defines: { ...m.defines, MIRROR: 1 }, uniforms: mirU, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }); c.forceSinglePass = true; return c; };
 export const worldMirror = behind(worldMat), dynMirror = behind(dynMat), apeMirror = behind(apeMat), own = (m) => new THREE.ShaderMaterial({ defines: { ...m.defines, OWN: 1 }, uniforms: U, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }), apeOwn = own(apeMat), hushMirror = behind(hushMat), hushOwn = own(hushMat);
+/** Everybody, seen through anything: brightest round the edge, untouched by fog or dark. uShow 0..1 is how strongly. */
+const through = (m, r, g, b) => new THREE.ShaderMaterial({ defines: { ...m.defines }, uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: m.vertexShader, fragmentShader: `uniform vec3 uEye; uniform float uShow; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF;
+  void main(){ float r=1.-abs(dot(normalize(vN),normalize(uEye-vW))); gl_FragColor=vec4(vec3(${r},${g},${b})*(.16+.95*r*r)*uShow,1.);
+  #include <colorspace_fragment>
+  }` });
+export const apeThrough = through(apeMat, '.25', '.75', '1.'), hushThrough = through(hushMat, '1.', '.1', '.04');
+/** The light in the Hush's eyes: two small flares that carry twice as far through fog as anything else, and shut now and then. */
+export const eyeMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: `attribute vec4 iAt; attribute vec3 iWay; uniform vec3 uEye; uniform float uFogD; varying vec2 vU; varying float vK; void main(){ vU=position.xy*2.; vec3 t=uEye-iAt.xyz; float d=length(t); vK=iAt.w*smoothstep(-.12,.4,dot(t/max(d,.001),iWay))*exp(-pow(d*uFogD*.34,2.)); vec4 c=viewMatrix*vec4(iAt.xyz,1.); c.z+=.07; c.xy+=position.xy*(.2+.03*d); gl_Position=projectionMatrix*c; }`,
+  fragmentShader: `varying vec2 vU; varying float vK; void main(){ float r=length(vU); if(r>1.) discard; float a=1.-r,core=smoothstep(.72,1.,a); gl_FragColor=vec4((vec3(1.,.13,.03)*a*a*a*1.1+vec3(1.,.62,.25)*core)*vK,1.);
+  #include <colorspace_fragment>
+  }` });
 /** Names across chests: one row each in an atlas, lit like everything else so they do not give anyone away in the dark. */
 export const nameMat = new THREE.ShaderMaterial({ uniforms: U, vertexShader: `attribute float iRow; uniform vec3 uAmb; varying vec3 vL,vW,vN; varying vec2 vU; ${HEAD}${MIRV}
   void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vU=vec2(uv.x,1.-(iRow+1.-uv.y)/16.);
@@ -191,8 +203,11 @@ export async function loadTextures(renderer) {
 
 export class LevelView {
   constructor(scene) { this.scene = scene; this.group = null; this.far = 40; this.id = null; this.t = 0; this.fl = [1, 1, 1]; this.power = 1; this.mist = null; this.range = 40; }
-  async show(id) {
-    const buf = await prefetch(id); this.clear(); this.id = id; const map = getMap(id), dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; const nv = h.nv, take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
+  async show(id) { this.build(id, await prefetch(id)); }
+  /** Hand a finished level over to another view, as it is. */
+  give(to) { to.clear(); if (!this.group) return; to.group = this.group; to.id = this.id; to.meta = this.meta; to.power = 1; to.mist = null; this.scene.remove(this.group); to.scene.add(to.group); this.group = null; this.id = null; }
+  build(id, buf) {
+    this.clear(); this.id = id; const map = getMap(id), dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; const nv = h.nv, take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
     const pos = take(Int16Array, nv * 4), uv = take(Int16Array, nv * 2), nrm = take(Int8Array, nv * 4), lit = take(Uint8Array, nv * 4), fl = take(Uint8Array, nv * 4), index = take(Uint32Array, h.ni), g = (this.group = new THREE.Group());
     for (const c of h.chunks) {
       const G = new THREE.BufferGeometry(), sl = (a, k) => a.slice(c.v * k, (c.v + c.vn) * k); G.setAttribute('position', new THREE.BufferAttribute(sl(pos, 4), 4)); G.setAttribute('uv2x', new THREE.BufferAttribute(sl(uv, 2), 2)); G.setAttribute('nrm', new THREE.BufferAttribute(sl(nrm, 4), 4, true)); G.setAttribute('lit', new THREE.BufferAttribute(sl(lit, 4), 4, true)); G.setAttribute('fl', new THREE.BufferAttribute(sl(fl, 4), 4, true));

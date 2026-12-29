@@ -3,12 +3,14 @@ import { rng, hashStr } from './math.js';
 
 export const RULES = {
   minPlayers: 2, maxPlayers: 10,
-  countdown: 8, headStart: 14, roundTime: 480, results: 14, graceDisconnect: 30,
+  countdown: 8, headStart: 14, roundTime: 210, revealEvery: 60, revealFor: 5, benchAfter: 2.6, results: 14, graceDisconnect: 30,
   relayTime: 5, relayReach: 0.42, cellReach: 0.55, deliverReach: 1.9, extractReach: 1.9, extractTime: 2,
   // the Hush: grab with one hand, take the head off with the other
   grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, snapTwist: 1.3, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
 };
+/** Once a minute of the hunt everybody shows through the walls, to everybody. 1 as it starts, fading to 0; 0 the rest of the time. Both ends work it out from the clock. */
+export const revealed = (now, huntAt) => { const t = (now - huntAt) / 1000; if (!(t >= RULES.revealEvery)) return 0; const s = t % RULES.revealEvery; return s < RULES.revealFor ? 1 - s / RULES.revealFor : 0; };
 /** Role movement profile. The monster is twice the size, with twice the reach. `pace` caps how fast those arms can carry it, so that a runner still has a chance. */
 export const ROLES = {
   runner: { size: 1, boost: 1 },

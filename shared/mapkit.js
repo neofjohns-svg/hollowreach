@@ -30,7 +30,7 @@ export class MapBuilder {
   constructor(id, meta) {
     this.id = id; this.meta = meta; this.r = rng(hashStr(id) + (meta.seed || 0));
     this.ops = []; this.props = []; this.lights = [];
-    this.spawns = []; this.monsterSpawns = []; this.relays = []; this.cells = []; this.exits = []; this.doors = []; this.water = []; this.vents = []; this.strips = []; this.mirrors = [];
+    this.spawns = []; this.monsterSpawns = []; this.relays = []; this.cells = []; this.exits = []; this.doors = []; this.water = []; this.vents = []; this.strips = []; this.mirrors = []; this.screens = []; this.bench = [];
     this.def = { floor: 'concrete', wall: 'concrete', ceil: 'concrete' };
   }
   mats(floor, wall, ceil) { this.def = { floor, wall, ceil }; return this; }
@@ -58,6 +58,8 @@ export class MapBuilder {
   }
 
   /** Looking-glass standing against a wall that faces -z; z is the face of the glass. */
+  /** A screen facing +z. */
+  screen(x, y, z, w, h) { this.screens.push({ x, y, z, w, h }); return this.box(x, y, z - 0.06, w, h, 0.1, 'none', { noShadow: true }); }
   mirror(x, y, z, w, h) { this.mirrors.push({ x, y, z, w, h }); return this.box(x, y, z + 0.06, w, h, 0.1, 'none', { noShadow: true }); }
 
   /** Trim that follows every wall: `rules` maps a wall material (or '*') to { foot, head } strips of { h, d, mat, c }, and `rubble` stones per metre. */
@@ -168,8 +170,8 @@ export class MapBuilder {
     for (const p of this.props) if (p.collide !== false) prims.push(p);
     for (const p of prims) { const m = MATS[p.mat]; p.slip = m.slip; p.snd = m.snd; p.mask ??= MASK_ALL; }
     const solidFlags = { X, Y, Z, nx, ny, nz, cell, idx };
-    const { id, meta, ops, props, strips, vents, mirrors, lights, spawns, monsterSpawns, relays, cells, exits, doors, water } = this;
-    return { id, meta, bounds: ext, prims, grid: solidFlags, ops, props, strips, vents, mirrors, lights, spawns, monsterSpawns, relays, cells, exits, doors, water,
+    const { id, meta, ops, props, strips, vents, mirrors, screens, bench, lights, spawns, monsterSpawns, relays, cells, exits, doors, water } = this;
+    return { id, meta, bounds: ext, prims, grid: solidFlags, ops, props, strips, vents, mirrors, screens, bench, lights, spawns, monsterSpawns, relays, cells, exits, doors, water,
       /** Wall trim and rubble: only for looks and slow to work out, so only the bake asks for it. */
       decorate: () => { if (this.trims) this._trim(X, Y, Z, cell, idx); this.trims = null; } };
   }
