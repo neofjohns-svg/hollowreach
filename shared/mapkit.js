@@ -30,7 +30,7 @@ export class MapBuilder {
   constructor(id, meta) {
     this.id = id; this.meta = meta; this.r = rng(hashStr(id) + (meta.seed || 0));
     this.ops = []; this.props = []; this.lights = [];
-    this.spawns = []; this.monsterSpawns = []; this.relays = []; this.cells = []; this.exits = []; this.doors = []; this.water = []; this.vents = []; this.strips = [];
+    this.spawns = []; this.monsterSpawns = []; this.relays = []; this.cells = []; this.exits = []; this.doors = []; this.water = []; this.vents = []; this.strips = []; this.mirrors = [];
     this.def = { floor: 'concrete', wall: 'concrete', ceil: 'concrete' };
   }
   mats(floor, wall, ceil) { this.def = { floor, wall, ceil }; return this; }
@@ -56,6 +56,9 @@ export class MapBuilder {
     }
     return this;
   }
+
+  /** Looking-glass standing against a wall that faces -z; z is the face of the glass. */
+  mirror(x, y, z, w, h) { this.mirrors.push({ x, y, z, w, h }); return this.box(x, y, z + 0.06, w, h, 0.1, 'none', { noShadow: true }); }
 
   /** Trim that follows every wall: `rules` maps a wall material (or '*') to { foot, head } strips of { h, d, mat, c }, and `rubble` stones per metre. */
   trim(rules) { this.trims = rules; return this; }
@@ -165,8 +168,8 @@ export class MapBuilder {
     for (const p of this.props) if (p.collide !== false) prims.push(p);
     for (const p of prims) { const m = MATS[p.mat]; p.slip = m.slip; p.snd = m.snd; p.mask ??= MASK_ALL; }
     const solidFlags = { X, Y, Z, nx, ny, nz, cell, idx };
-    const { id, meta, ops, props, strips, vents, lights, spawns, monsterSpawns, relays, cells, exits, doors, water } = this;
-    return { id, meta, bounds: ext, prims, grid: solidFlags, ops, props, strips, vents, lights, spawns, monsterSpawns, relays, cells, exits, doors, water,
+    const { id, meta, ops, props, strips, vents, mirrors, lights, spawns, monsterSpawns, relays, cells, exits, doors, water } = this;
+    return { id, meta, bounds: ext, prims, grid: solidFlags, ops, props, strips, vents, mirrors, lights, spawns, monsterSpawns, relays, cells, exits, doors, water,
       /** Wall trim and rubble: only for looks and slow to work out, so only the bake asks for it. */
       decorate: () => { if (this.trims) this._trim(X, Y, Z, cell, idx); this.trims = null; } };
   }
@@ -184,7 +187,7 @@ export class MapBuilder {
   }
   _strip(X, s, a, b, y, wall, where, q, R, N) {
     if (q.h && b - a > 0.2) this.strips.push({ X, s, a, b, y0: where === 'foot' ? y : y - q.h, y1: where === 'foot' ? y + q.h : y, wall, d: q.d, mat: q.mat, c: q.c, foot: where === 'foot' });
-    if (q.stones) for (let t = a + R() / q.stones; t < b; t += (0.5 + R()) / q.stones) { const z = (0.12 + R() * R() * 0.42) * (q.size || 1), o = wall - s * z * 0.35, k = [z * (1 + R() * 0.7), z * (0.6 + R() * 0.6), z * (0.8 + R() * 0.5)], e = { ...N, rx: R() * 0.8 - 0.4, ry: R() * 3, rz: R() * 0.8 - 0.4, c: q.c, small: true }; if (where === 'foot') this.box(X ? t : o, y - k[1] * 0.3, X ? o : t, ...k, q.mat, e); else if (R() < 0.6) this.prop({ t: 3, x: X ? t : o, y: y + 0.05, z: X ? o : t, r: z * 0.45, h: -(0.3 + R() * 1.1) * (q.size || 1), mat: q.mat, seg: 5, c: q.c, ...N }); }
+    if (q.stones) for (let t = a + R() / q.stones; t < b; t += (0.5 + R()) / q.stones) { const z = (0.12 + R() * R() * 0.42) * (q.size || 1), o = wall - s * z * 0.35, clear = !this.mirrors.some((m) => X && Math.abs(wall - m.z) < 0.6 && Math.abs(t - m.x) < m.w / 2 + 0.7), k = [z * (1 + R() * 0.7), z * (0.6 + R() * 0.6), z * (0.8 + R() * 0.5)], e = { ...N, rx: R() * 0.8 - 0.4, ry: R() * 3, rz: R() * 0.8 - 0.4, c: q.c, small: true }; if (where === 'foot') clear && this.box(X ? t : o, y - k[1] * 0.3, X ? o : t, ...k, q.mat, e); else if (R() < 0.6) this.prop({ t: 3, x: X ? t : o, y: y + 0.05, z: X ? o : t, r: z * 0.45, h: -(0.3 + R() * 1.1) * (q.size || 1), mat: q.mat, seg: 5, c: q.c, ...N }); }
   }
 }
 function lower(a, v) { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m] < v - 1e-6) l = m + 1; else h = m; } return l; }

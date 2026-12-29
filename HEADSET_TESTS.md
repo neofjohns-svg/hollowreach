@@ -21,7 +21,10 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] At twice the size it is comfortable to play and fits through doorways
 - [ ] The Hush can chase someone through the vents without feeling cramped or sick
 - [ ] Grabbing, pulling the head off, throwing the head and dropping someone feel right (`grabRadius`, `ripSpread`)
+- [ ] The kill reads well up close: splitting neck, hanging spine, spurts, pools and handprints, without dropping frames
 - [ ] Being held is frightening, not nauseating
+
+- [ ] The lobby mirror has proper depth in both eyes and follows your head and hands without lag
 
 **Comfort**
 - [ ] Snap turn, vignette and the monster's larger scale are comfortable

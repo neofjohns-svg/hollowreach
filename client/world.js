@@ -10,32 +10,80 @@ export const U = { // uniforms shared by every lit material
 };
 const HEAD = `uniform vec4 uDynP[${MAXL}]; uniform vec3 uDynC[${MAXL}]; uniform vec3 uEye;
 vec3 dyn(vec3 w, vec3 n){ vec3 s=vec3(0.); for(int i=0;i<${MAXL};i++){ vec3 l=uDynP[i].xyz-w; float d=length(l)+.001; float a=max(0.,1.-d/max(uDynP[i].w,.01)); s+=uDynC[i]*a*a*max(0.,dot(l/d,n)*.8+.2);} return s; }`;
+// A looking-glass is the same world drawn again, flipped behind the glass. Lighting is worked out where things really are (vW, vN);
+// only the drawn position (vM) is behind the glass, and anything not seen through the frame is thrown away.
+const MIRV = `
+#ifdef MIRROR
+ varying vec3 vM; uniform vec4 uMir; uniform float uMirZ;
+#endif
+`, MIRF = `
+#ifdef MIRROR
+ varying vec3 vM; uniform vec4 uMir; uniform float uMirZ;
+ void glass(){ vec3 d=vM-cameraPosition; float t=(uMirZ-cameraPosition.z)/d.z; vec2 h=abs(cameraPosition.xy+d.xy*t-uMir.xy); if(t>1.||h.x>uMir.z||h.y>uMir.w) discard; }
+#else
+ #define glass()
+#endif
+`;
 const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uEye; uniform float uFogD,uGain,uTime;
 vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float c=.3+.9*smoothstep(.35,.95,dot(-l,uLampD)); return uLampC*c*(.25+.75*max(0.,dot(l,n)))/(1.+.32*d*d); }
 vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
 
 export const worldMat = new THREE.ShaderMaterial({
-  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; uniform vec3 uTint[${Object.keys(TINTS).length + 1}]; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${HEAD}
-  void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=nrm.xyz; vLayer=floor(nrm.w*127.+.5); vU=uv2x/1024.; vT=uTint[int(fl.w*255.+.5)]; vE=lit.a; vec3 s=lit.rgb*lit.rgb*2.; vec3 f=fl.xyz*fl.xyz*2.;
+  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; uniform vec3 uTint[${Object.keys(TINTS).length + 1}]; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${HEAD}${MIRV}
+  void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=nrm.xyz;
+#ifdef MIRROR
+ vM=vW; vW.z=2.*uMirZ-vW.z;
+#endif
+    vLayer=floor(nrm.w*127.+.5); vU=uv2x/1024.; vT=uTint[int(fl.w*255.+.5)]; vE=lit.a; vec3 s=lit.rgb*lit.rgb*2.; vec3 f=fl.xyz*fl.xyz*2.;
     if(lit.a>.5){ float g=fl.x+fl.y+fl.z; vL=s*(g>.5?dot(fl.xyz,uFlick):1.)*1.3; } else vL=s+vec3(1.,.93,.8)*dot(f,uFlick)+dyn(vW,nrm.xyz);
     gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${FRAG}
-  void main(){ vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb*vT; float g=texture(uTex,vec3(vU*7.37,20.)).r; a*=.68+1.45*g; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
+  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${FRAG}${MIRF}
+  void main(){ glass(); vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb*vT; float g=texture(uTex,vec3(vU*7.37,20.)).r; a*=.68+1.45*g; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
   #include <colorspace_fragment>
   }`,
 });
 worldMat.forceSinglePass = true;
 
-/** Lit, vertex-coloured, instanced material for avatars and interactive objects. */
+/** Lit, vertex-coloured, instanced material for avatars and interactive objects. Kinds: 0 fixed colour, 1 tinted, 2 glowing, 3 wet flesh, 4 blood that dries (iFlame.a = how wet). */
 export const dynMat = new THREE.ShaderMaterial({
-  uniforms: U, vertexShader: `attribute vec3 color; attribute float kind; attribute vec3 iTint; attribute vec4 iFlame; uniform vec3 uAmb; varying vec3 vC,vL,vW,vN; varying float vE; ${HEAD}
-  void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vC=kind>.5&&kind<1.5?color*iTint:color; vE=0.; if(kind>1.5){ vC=iFlame.rgb*iFlame.a*color; vE=1.; }
+  uniforms: U, vertexShader: `attribute vec3 color; attribute float kind; attribute vec3 iTint; attribute vec4 iFlame; attribute float iGore; uniform vec3 uAmb; varying vec3 vC,vL,vW,vN,vP; varying float vE; flat varying vec2 vG; ${HEAD}${MIRV}
+  void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vP=position;
+#ifdef MIRROR
+    vM=vW; vW.z=2.*uMirZ-vW.z; vN.z=-vN.z;
+#endif
+    vC=(kind>.5&&kind<1.5)||kind>3.5?color*iTint:color; vE=0.; if(kind>1.5&&kind<2.5){ vC=iFlame.rgb*iFlame.a*color; vE=1.; } vG=vec2(iGore,kind>3.5?iFlame.a:kind>2.5?1.:0.);
     vL=uAmb*(1.5+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `varying vec3 vC,vL,vW,vN; varying float vE; ${FRAG}
-  void main(){ vec3 c=vE>.5?vC:vC*(vL*uGain+lamp(vW,normalize(vN))*min(1.,.22+.5*length(vW-uLampP))); gl_FragColor=finish(c,vW);
+  fragmentShader: `varying vec3 vC,vL,vW,vN,vP; varying float vE; flat varying vec2 vG; ${FRAG}${MIRF}
+  void main(){ glass(); vec3 c=vC; if(vE<.5){ float wet=vG.y; vec3 n=normalize(vN);
+      if(vG.x>.01){ vec3 q=vP*31.; float b=.5+.5*sin(q.x*1.7+2.*sin(q.y*1.3+1.))*sin(q.y*1.1+2.*sin(q.z*1.9))+.18*sin(q.z*4.1+q.x*3.7); b=smoothstep(1.-vG.x,1.18-vG.x,b); c=mix(c,vec3(.17,.003,.006),b); wet=max(wet,b*.8); }
+      vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); c*=l;
+      if(wet>0.){ vec3 v=normalize(uEye-vW),t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*vec3(1.,.82,.8); } }
+    gl_FragColor=finish(c,vW);
   #include <colorspace_fragment>
   }`,
 });
+/** The same two materials for what is seen in a looking-glass. uEye is the reflected eye, so fog and shine come out right. */
+const mirU = { ...U, uEye: { value: new THREE.Vector3() }, uMir: { value: new THREE.Vector4() }, uMirZ: { value: 0 } }, behind = (m) => { const c = new THREE.ShaderMaterial({ defines: { MIRROR: 1 }, uniforms: mirU, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }); c.forceSinglePass = true; return c; };
+export const worldMirror = behind(worldMat), dynMirror = behind(dynMat);
+/** One looking-glass on a wall facing -z. */
+export class Mirror {
+  constructor(scene) {
+    this.g = new THREE.Group(); this.g.matrixAutoUpdate = false; this.g.visible = false; scene.add(this.g); this.level = null; this.on = false;
+    this.pane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateY(Math.PI), new THREE.ShaderMaterial({ blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec2 vU; void main(){ vec2 e=min(vU,1.-vU); float edge=1.-smoothstep(0.,.09,min(e.x*1.7,e.y)),s=.5+.5*sin(vU.x*23.+3.*sin(vU.y*9.))*sin(vU.y*17.+2.*sin(vU.x*13.)); gl_FragColor=vec4(vec3(.05,.055,.06),.07+.3*edge*edge+.05*s*edge); }' })); this.pane.renderOrder = -5; this.pane.visible = false; scene.add(this.pane);
+  }
+  /** Call when a map has loaded. */
+  attach(level, map) {
+    for (const m of this.copies || []) this.g.remove(m); this.copies = []; this.spec = map.mirrors?.[0] || null; this.on = false; if (!this.spec) return; const { x, y, z, w, h } = this.spec;
+    this.g.matrix.makeScale(1, 1, -1).setPosition(0, 0, 2 * z); this.g.matrixWorldNeedsUpdate = true; mirU.uMirZ.value = z; mirU.uMir.value.set(x, y + h / 2, w / 2, h / 2); this.pane.position.set(x, y + h / 2, z); this.pane.scale.set(w, h, 1);
+    for (const m of level.group.children) { if (m.material !== worldMat) continue; const c = new THREE.Mesh(m.geometry, worldMirror); c.matrix.copy(m.matrix); c.matrixAutoUpdate = false; c.renderOrder = -10; c.userData = m.userData; this.g.add(c); this.copies.push(c); }
+  }
+  /** Only worth drawing from in front of the glass, looking roughly towards it. */
+  update(eye, fwd, far) {
+    const s = this.spec; let on = !!s && eye.z < s.z; if (on) { const dx = s.x - eye.x, dy = s.y + s.h / 2 - eye.y, dz = s.z - eye.z, l = Math.hypot(dx, dy, dz) || 1; on = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / l > (l < 5 ? -0.35 : 0.15); }
+    this.on = this.g.visible = this.pane.visible = on; if (!on) return false; const e = mirU.uEye.value.set(eye.x, eye.y, 2 * s.z - eye.z); for (const m of this.copies) m.visible = m.userData.c.distanceTo(e) - m.userData.r < (m.userData.near ? 14 : far); return true;
+  }
+}
 const waterMat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
   fragmentShader: `varying vec3 vW; ${FRAG}
   void main(){ float r=sin(vW.x*2.1+uTime*.9)+sin(vW.z*2.7-uTime*.7)+sin((vW.x+vW.z)*1.3+uTime*.5); vec3 v=normalize(uEye-vW); float fr=pow(1.-abs(v.y),3.); vec3 c=mix(vec3(.004,.014,.03),vec3(.05,.12,.2),fr+.05*r); c+=uLampC*.25*pow(max(0.,1.-length(uLampP-vW)*.2),2.)*(1.+.2*r); vec4 o=finish(c,vW); gl_FragColor=vec4(o.rgb,.72+.2*fr);
