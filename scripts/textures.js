@@ -44,9 +44,9 @@ export function makeTextures() {
     (() => { const F = paintFace(TEX), enc = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055); return (x, y) => Array(3).fill(enc(F[Math.floor(y * TEX) * TEX + Math.floor(x * TEX)])); })(), // the gorilla's face
     (x, y) => { // wallpaper: tired yellow, faint stripes of little chevrons, damp creeping through
       const n = Math.floor(x * 8), u = (x * 8) % 1, v = (y * 8 + (n % 2) * 0.5) % 1, d = Math.abs(v - 0.62 + Math.abs(u - 0.5) * 0.75), c = mix(n % 2 ? [0.8, 0.7, 0.35] : [0.755, 0.65, 0.305], [0.64, 0.53, 0.22], clamp(1 - d / 0.075) * 0.6 + clamp(1 - Math.min(u, 1 - u) / 0.035) * 0.3);
-      return mul(mix(c, [0.5, 0.38, 0.17], clamp((D(x, y) - 0.57) * 3.4) * 0.65), 0.9 + 0.12 * B(x, y) + 0.05 * S(x, y)); },
+      const run = clamp((A((x * 3) % 1, y * 0.25 + 0.1) - 0.56) * 5) * 0.4; return mul(mix(mix(c, [0.4, 0.31, 0.15], clamp((D(x, y) - 0.53) * 3.6) * 0.75), [0.33, 0.25, 0.12], run), 0.82 + 0.16 * B(x, y) + 0.05 * S(x, y)); },
     (x, y) => { // ceiling tiles, two foot square: pinholes, and brown rings where water came through
-      const g = Math.max(line(x, 3, 0.006), line(y, 3, 0.006)), hole = S((x * 1.7) % 1, (y * 1.7) % 1) > 0.86 ? 0.72 : 1, q = D((x + 0.37) % 1, (y + 0.61) % 1), ring = clamp(1 - Math.abs(q - 0.63) * 34); return mul(mix(mul([0.8, 0.77, 0.63], hole), [0.5, 0.37, 0.18], ring * 0.55 + clamp((q - 0.63) * 5) * 0.3), (0.92 + 0.1 * B(x, y)) * (1 - 0.55 * g)); },
+      const g = Math.max(line(x, 3, 0.006), line(y, 3, 0.006)), hole = S((x * 1.7) % 1, (y * 1.7) % 1) > 0.86 ? 0.72 : 1, q = D((x + 0.37) % 1, (y + 0.61) % 1), ring = clamp(1 - Math.abs(q - 0.63) * 34); return mul(mix(mul([0.8, 0.77, 0.63], hole), [0.5, 0.37, 0.18], ring * 0.8 + clamp((q - 0.6) * 6) * 0.5), (0.86 + 0.1 * B(x, y)) * (1 - 0.55 * g)); },
     (x, y) => { const c = mix([0.43, 0.375, 0.225], [0.6, 0.535, 0.345], 0.25 + 0.5 * S(x, y) + 0.25 * C(x, y)); return mul(mix(c, [0.25, 0.205, 0.12], clamp((D((x + 0.2) % 1, y) - 0.5) * 3.2) * 0.7), 0.88 + 0.2 * A(x, y)); }, // damp carpet
     (x, y) => { const i = Math.floor(x * 8), j = Math.floor(y * 8), g = Math.max(line(x, 8, 0.0045), line(y, 8, 0.0045)); return mix(mul([0.8, 0.9, 0.89], 0.9 + 0.12 * noise0(i * 17 + j * 31) + 0.05 * B(x, y)), [0.46, 0.62, 0.62], g * 0.85); }, // pool tile
   ];

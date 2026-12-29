@@ -4,7 +4,7 @@ import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shar
 const TEX = 256, LAYERS = 27, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
-  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 },
+  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 },
   uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) },
   uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
@@ -29,13 +29,13 @@ vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float 
 vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
 
 export const worldMat = new THREE.ShaderMaterial({
-  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; uniform vec3 uTint[${Object.keys(TINTS).length + 1}]; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${HEAD}${MIRV}
+  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; uniform float uPower; uniform vec3 uTint[${Object.keys(TINTS).length + 1}]; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${HEAD}${MIRV}
   void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=nrm.xyz;
 #ifdef MIRROR
  vM=vW; vW.z=2.*uMirZ-vW.z;
 #endif
     vLayer=floor(nrm.w*127.+.5); vU=uv2x/1024.; vT=uTint[int(fl.w*255.+.5)]; vE=lit.a; vec3 s=lit.rgb*lit.rgb*2.; vec3 f=fl.xyz*fl.xyz*2.;
-    if(lit.a>.5){ float g=fl.x+fl.y+fl.z; vL=s*(g>.5?dot(fl.xyz,uFlick):1.)*1.3; } else vL=s+vec3(1.,.93,.8)*dot(f,uFlick)+dyn(vW,nrm.xyz);
+    if(lit.a>.5){ float g=fl.x+fl.y+fl.z; vL=s*(g>.5?dot(fl.xyz,uFlick):1.)*1.3*uPower*uPower; } else vL=(s+vec3(1.,.93,.8)*dot(f,uFlick))*uPower+dyn(vW,nrm.xyz);
     gl_Position=projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${FRAG}${MIRF}
   void main(){ glass(); vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb*vT; float g=texture(uTex,vec3(vU*7.37,20.)).r; a*=.68+1.45*g; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
@@ -143,7 +143,7 @@ export async function loadTextures(renderer) {
 }
 
 export class LevelView {
-  constructor(scene) { this.scene = scene; this.group = null; this.far = 40; this.id = null; this.t = 0; this.fl = [1, 1, 1]; }
+  constructor(scene) { this.scene = scene; this.group = null; this.far = 40; this.id = null; this.t = 0; this.fl = [1, 1, 1]; this.power = 1; }
   async show(id) {
     const buf = await prefetch(id); this.clear(); this.id = id; const map = getMap(id), dv = new DataView(buf), hl = dv.getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))); let o = 4 + hl; const nv = h.nv, take = (T, n) => { const a = new T(buf, o, n); o += a.byteLength; return a; };
     const pos = take(Int16Array, nv * 4), uv = take(Int16Array, nv * 2), nrm = take(Int8Array, nv * 4), lit = take(Uint8Array, nv * 4), fl = take(Uint8Array, nv * 4), index = take(Uint32Array, h.ni), g = (this.group = new THREE.Group());
@@ -168,7 +168,7 @@ export class LevelView {
       else if (flash === 2) { const c = Math.floor(t * 0.45), r = frac(Math.sin(c * 91.7 + g * 13) * 4375.5); if (r > 0.45) { const k = Math.floor(t * 9), s = frac(Math.sin(k * 12.98 + g * 7) * 43758.5); v = s > 0.55 ? 1 : 0.12 + s * 0.4; } }
       this.fl[g] += (v - this.fl[g]) * Math.min(1, dt * (flash === 2 ? 40 : 6));
     }
-    U.uFlick.value.set(...this.fl);
+    U.uFlick.value.set(...this.fl); U.uPower.value = this.power;
   }
 }
 const frac = (x) => x - Math.floor(x);

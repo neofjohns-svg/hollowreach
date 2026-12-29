@@ -1,4 +1,4 @@
-// Set dressing for the Backrooms: almost nothing, and most of it slightly wrong.
+// Set dressing for the Backrooms: almost nothing, and all of it slightly wrong.
 import { kit } from '../kit.js';
 export default (b, { doors, L }) => {
   const K = kit(b), { R, at, pick, N } = K;
@@ -41,6 +41,33 @@ export default (b, { doors, L }) => {
   K.chair(-22.6, 0, -9.4, 2.4, 'dark').papers(-10.4, 0, -10.8, 5, 0.8).chair(22.6, 0, 22.6, 2.4, 'crimson').cabinet(23.5, 0, 12.6, -Math.PI / 2).bench(8.1, 0, 14, Math.PI / 2, 1.8).papers(17.5, 0, 15.8, 8, 1.6).bin(7.8, 0, 23.4);
   // ---- corridors: skirting-height clutter only, nothing to trip on
   K.extinguisher(23.85, 0, -22.3).extinguisher(9.4, 0, 7.5).extinguisher(12.86, 0, -7.4).papers(14.2, 0, -5, 4, 0.7).papers(10, 0, -19.6, 4, 0.7).cone(21.1, 0, -17.2).cone(21.1, 0, -15.8);
+  // ================= the wrong things
+  const wallAt = (x, y, z, f) => { const X = f === 'n' || f === 's', s = f === 's' || f === 'e' ? 1 : -1; return (u, v, w, h, d, mat, o) => b.box(X ? x + u : x + s * d, y + v, X ? z + s * d : z + u, X ? w : 0.012, h, X ? 0.012 : w, mat, { ...N, ...o }); };
+  /** A small dark handprint, fingers up, sometimes dragged down. */
+  const hand = (x, y, z, f, c = 'black', k = 1, drag = 0) => { const P = wallAt(x, y, z, f), X = f === 'n' || f === 's', q = (f === 's' || f === 'w' ? -1 : 1), tilt = (a) => (X ? { rz: a * q } : { rx: a * q }); P(0, 0, 0.074 * k, 0.07 * k, 0.008, 'paint', { c }); P(0, 0.05 * k, 0.086 * k, 0.034 * k, 0.008, 'paint', { c }); for (let i = 0; i < 4; i++) { const a = (i - 1.5) * 0.17, l = (0.066 + (i === 1 || i === 2 ? 0.02 : 0)) * k; P((i - 1.5) * 0.032 * k, 0.088 * k, 0.0165 * k, l, 0.008, 'paint', { c, ...tilt(a) }); } P(0.063 * k, 0.018 * k, 0.018 * k, 0.062 * k, 0.008, 'paint', { c, ...tilt(0.8) }); if (drag) for (let i = 0; i < 3; i++) { const l = drag * (0.6 + 0.4 * K.r()); P((i - 1) * 0.027 * k, -l, (0.01 + 0.006 * K.r()) * k, l, 0.007, 'paint', { c }); } };
+  // hands along the lane, low at first, then higher than anyone could reach
+  for (let i = 0; i < 11; i++) hand(8.2 + i * 1.02 + (i > 5 ? 0.6 : 0), 0.5 + i * 0.2 + R(-0.06, 0.06), -20.74, 's', i > 6 ? 'crimson' : 'dark', R(0.95, 1.25), i % 4 === 3 ? R(0.2, 0.5) : 0); for (const [x, y, z, f, c, d] of [[-8.26, 1.3, -14.6, 'w', 'dark', 0.35], [-8.26, 1.36, -14.35, 'w', 'dark', 0.3], [16.26, 1.1, -3.2, 'e', 'crimson', 0.6], [16.26, 1.15, -2.95, 'e', 'crimson', 0.5], [-12.26, 0.9, 3.7, 'w', 'dark', 0], [-9.26, 1.2, 19.4, 'w', 'crimson', 0.4], [6.74, 0.7, 13.4, 'w', 'dark', 0]]) hand(x, y, z, f, c, 1.1, d);
+  // and across the ceiling, towards the way up
+  for (let i = 0; i < 9; i++) { const x = 13.85 + (i % 2) * 0.55 + R(-0.05, 0.05), z = -0.6 + i * 0.55; b.box(x, 2.988, z, 0.1, 0.012, 0.1, 'paint', { c: 'brown', ...N }); for (let k = 0; k < 4; k++) b.box(x + (k - 1.5) * 0.028, 2.988, z + 0.1, 0.019, 0.012, 0.1, 'paint', { c: 'brown', ...N }); }
+  /** One of the sham doors, open a crack. Someone is holding it. */
+  { const x = 2.4, z = 23.9; b.box(x, 0, z + 0.05, 1.24, 2.32, 0.03, 'paint', { c: 'bone', ...N }); b.box(x, 0, z + 0.03, 1, 2.2, 0.03, 'paint', { c: 'black', ...N }); b.box(x - 0.14, 0, z - 0.1, 0.84, 2.18, 0.05, 'planks', { c: 'tan', ry: -0.22, ...N }); b.sphere(x - 0.36, 1.05, z - 0.1, 0.045, 'metal', { c: 'gold', seg: 6, ...N }); for (let i = 0; i < 4; i++) b.beam([x + 0.31, 1.32 + i * 0.036, z + 0.02], [x + 0.235, 1.315 + i * 0.036, z - 0.075 - (i % 3) * 0.012], 0.0125, 'paint', { c: 'bone', seg: 6, ...N }); }
+  // the guests came after all: shop dummies, in party hats. Others stand about where nobody left them
+  K.dummy(-22.45, 0, 20, -Math.PI / 2, 'sit', 'bone', 'red').dummy(-22.45, 0, 21.2, -Math.PI / 2, 'sit', 'bone', 'sky').dummy(-20.35, 0, 20, Math.PI / 2, 'sit', 'bone', 'lime').dummy(-20.35, 0, 21.2, Math.PI / 2, 'sit', 'bone', 'yellow').dummy(-23.5, 0, 15.2, Math.PI / 2, 'stand');
+  K.dummy(-15.7, 0, 21.4, -1.1).dummy(-9.7, 0, 13.9, -2.4).dummy(23.4, 0, 20.4, 1.9).dummy(12.6, 0, 23.3, Math.PI).dummy(6.2, 0, -23.4, 2.4).dummy(10.4, L - 0.36, -1.2, 0.7, 'lie');
+  // chairs in a ring, all facing in, under the one lamp that will not stay on
+  for (let i = 0; i < 7; i++) { if (i === 2) continue; const a = i * 0.8976 + 0.3; K.chair(-21 + Math.cos(a) * 1.25, 0, 5.4 + Math.sin(a) * 1.25, Math.PI / 2 - a + Math.PI, 'dark'); }
+  // chairs with their backs to the room
+  K.chair(-23.4, 0, -23.4, 0.785, 'dark').chair(6.3, 0, 9, -Math.PI * 0.75, 'dark').chair(23.3, 0, -10.8, -Math.PI / 2, 'crimson');
+  // counting something
+  const tally = (x, y, z, f, n, c = 'dark') => { const P = wallAt(x, y, z, f); for (let i = 0; i < n; i++) { const g = Math.floor(i / 5) % 6, row = Math.floor(i / 30), k = i % 5; if (k < 4) P(g * 0.27 + k * 0.045, -row * 0.24, 0.011, 0.15 + R(-0.02, 0.02), 0.007, 'paint', { c }); else P(g * 0.27 + 0.068, -row * 0.24 + 0.07, 0.2, 0.012, 0.009, 'paint', { c }); } };
+  tally(-20.05, 1.7, -7.74, 's', 87); tally(9.27, 1.8, -7.2, 'e', 58);
+  K.text(-23.96, 1.75, -11.4, 'IT WEARS US', 0.34, 'e', { c: 'crimson' }).text(-0.6, 1.9, -23.96, 'COUNT THE DOORS', 0.28, 's', { c: 'brown' }).text(-0.6, 1.5, -23.96, 'COUNT THEM AGAIN', 0.2, 's', { c: 'crimson' }).text(20.03, 1.7, 1.2, 'BEHIND YOU', 0.28, 'e', { c: 'crimson' }).text(-16.24, 1.6, 18.6, 'STILL HERE', 0.28, 'e', { c: 'brown' }).text(-6, 1.55, 12.29, 'IT TURNS THE LIGHTS OFF', 0.14, 's', { c: 'crimson' });
+  // a set left on, showing nothing
+  { const G = at(20.6, 0, 22.6, 0.5); G.box(0, 0, 0, 0.7, 0.45, 0.5, 'planks', { c: 'shade' }).box(0, 0.45, 0, 0.66, 0.5, 0.5, 'paint', { c: 'dark' }).glow(0, 0.52, -0.255, 0.5, 0.37, 0.01, [0.5, 0.6, 0.62], 3); b.light(20.3, 0.9, 21.9, [0.6, 0.75, 0.8], 0.4, 4.5, 2); }
+  // something was dragged from here to the ramp
+  for (let i = 0; i < 44; i++) { const t = i / 43, w = 0.5 + 0.5 * Math.sin(i * 0.9); b.cyl(-16 + t * 4.7 + R(-0.03, 0.03), 0.002 + (i % 4) * 0.0008, 9.35 + Math.sin(t * 6) * 0.2 + R(-0.05, 0.05), 0.07 + 0.09 * w + R(0, 0.03), 0.007, 'dirt', { c: 'crimson', seg: 9, ...N }); }
+  // one balloon has got downstairs
+  b.beam([-17.7, L, 1.2], [-17.68, L + 2.1, 1.22], 0.005, 'paint', { c: 'white', seg: 3, ...N }); b.sphere(-17.68, L + 2.28, 1.22, 0.19, 'paint', { c: 'red', seg: 10, ...N });
   // ================= downstairs
   // stacks under the pits, to climb back out
   for (const [x, z, n] of [[-9.2, -5.9, 3], [-5.2, -2.4, 2], [-9.2, 4.4, 3], [1.7, 4.3, 3], [1.7, -5.9, 2], [-5.4, 5.9, 2]]) for (let i = 0; i < n; i++) K.crate(x + (i === 1 ? 0.9 * (x < 0 ? 1 : -1) : 0), L + (i === 2 ? 0.95 : 0), z, i === 2 ? 0.8 : 0.95, i * 0.2);

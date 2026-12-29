@@ -2,7 +2,7 @@
 // Built for juking: nearly every wall has two or three doorways, no route is a dead end, and pits drop out of a chase to the level below.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/backrooms.js';
 export default () => {
-  const b = new MapBuilder('backrooms', { fog: [0.05, 0.044, 0.02], far: 38, ambient: [0.115, 0.105, 0.066], amb: 'buzz', water: [0.02, 0.2, 0.25, 0.3] }), H = 3.5, L = -5, YEL = [1, 0.92, 0.6], SICK = [0.85, 1, 0.55], AMB = [1, 0.6, 0.28], RED = [1, 0.2, 0.12], POOL = [0.55, 0.95, 1], doors = [];
+  const b = new MapBuilder('backrooms', { fog: [0.016, 0.014, 0.007], far: 33, ambient: [0.05, 0.045, 0.03], amb: 'buzz', eerie: true, water: [0.008, 0.1, 0.125, 0.4] }), H = 3.5, L = -5, YEL = [1, 0.87, 0.5], SICK = [0.8, 1, 0.5], AMB = [1, 0.6, 0.28], RED = [1, 0.2, 0.12], POOL = [0.55, 0.95, 1], doors = [];
   // --- level 0: carve each area, then stand walls in it
   b.mats('damp', 'wallpaper', 'ceiling');
   b.air(-24, 0, -24, -8, 4, -8);                                    // pillar hall
@@ -53,19 +53,19 @@ export default () => {
   // --- crawlspaces above the ceiling: up through a missing tile, down in another room
   const DUCT = { floor: 'metal', wall: 'metal', ceil: 'metal', plain: true }; b.vent(-10.75, 4.25, -10.25, 9.75, -8.5).vent(-15, 4.25, 4.75, -13, 17).vent(13.25, 4.25, 4.25, 15.25, 15);
   for (const [x0, z0, x1, z1] of [[-10.75, -10.25, -9, -8.5], [8, -10.25, 9.75, -8.5], [-14.75, 4.75, -13, 6.5], [-14.75, 15.25, -13, 17], [13.5, 4.25, 15.25, 6], [13.5, 13.25, 15.25, 15]]) b.air(x0, 2.75, z0, x1, 4.5, z1, DUCT);
-  // --- light: tired fluorescent panels, some of them failing
-  const panel = (x, z, g = 0, p = 0.95, y = H, c = YEL, along) => b.lamp(x, y + 0.07, z, c, p, 9, g, along ? 0.6 : 1.3, along ? 1.3 : 0.6);
-  for (const [x, z, g] of [[-22, -22, 0], [-14, -22, 0], [-18, -18, 0], [-10, -18, 2], [-22, -14, 0], [-14, -14, 1], [-18, -10, 0], [-10, -14, 0]]) panel(x, z, g, 0.85, 4);
-  for (const [x, z, g] of [[-5.5, -21.5, 0], [3.5, -22, 1], [-1.5, -16.5, 0], [4.5, -15, 0], [-5.5, -12.5, 0]]) panel(x, z, g);
-  for (const [x, z, g, c] of [[9, -22.6, 0], [18, -22.6, 3], [22, -19.5, 0], [12.5, -19.5, 0], [9.5, -16.5, 1], [19.5, -16.5, 0, SICK], [12, -13.2, 0], [21, -13.2, 2], [11.5, -9.75, 0], [19.5, -9.75, 0]]) panel(x, z, g, 0.8, 3, c);
-  for (const [x, z, g] of [[-21, -5.5, 0], [-15, -5.5, 1], [-21, 0, 0], [-15, 0, 0], [-21, 5.5, 2], [-16.5, 5, 0]]) panel(x, z, g, 0.85);
-  for (const [x, z, g] of [[-10, -6.5, 0], [-4, -4.5, 0], [3, -7.5, 0], [-6, 1.5, 3], [0.5, -0.5, 0], [-2, 6, 0], [6, 2.7, 0], [-10.5, 5.5, 0]]) panel(x, z, g);
-  for (const [x, z, g] of [[10.75, -5.5, 0], [10.75, 1, 0], [14.25, -3.5, 1], [14.25, 3, 0], [17.875, -6, 0], [17.875, 0.5, 0], [17.875, 5.5, 3], [20.9, -5, 0], [20.9, 3, 0]]) panel(x, z, g, 0.8, 3, YEL, true);
-  for (const [x, z, g] of [[-22, 10, 0], [-14, 9.2, 0], [-20.5, 15.5, 0], [-20, 22, 0], [-12.5, 19, 2], [-12, 22.5, 0], [-6, 10, 0], [3, 10, 0], [-5, 17, 0], [2.5, 17, 0], [-1, 22, 0]]) panel(x, z, g);
-  for (const [x, z, g] of [[9, 9.8, 0], [17, 9.8, 0], [13, 16.5, 0], [22, 14, 0], [9, 17, 1], [16, 21, 0], [22, 21, 2]]) panel(x, z, g, 0.95, 4);
-  for (const [x, z, g] of [[-8, -1, 0], [-1.5, 5.5, 1], [0.5, -2, 0]]) b.lamp(x, -1.5, z, AMB, 0.8, 9, g); b.lamp(0.5, -1.5, -22, AMB, 0.8, 9, 1); b.lamp(0, -2.25, -12, RED, 0.7, 8);
-  for (const [x, z, c, g] of [[-13, -2.75, AMB, 0], [-22.2, -1.5, RED, 2], [-22.2, 6, AMB, 0], [-17, 8.6, RED, 0], [-9.5, 8.6, AMB, 3], [-3.5, 8.6, AMB, 0]]) b.lamp(x, -2.23, z, c, 0.75, 8, g); b.lamp(-15.2, -1.5, 3.2, RED, 0.8, 8);
-  for (const [x, z] of [[5, -6.7], [11.5, -6.7], [18.5, -5], [11.5, -2.5], [6.8, 1.8], [15, 1.8], [22.2, -5.5], [6.5, 8]]) b.lamp(x, -1.5, z, POOL, 1.05, 9.5, 0, 1.6, 0.35); b.lamp(22.75, -2.25, -13, POOL, 0.8, 8);
+  // --- light: tired fluorescent panels. Fewer than half still work, so the rooms are islands with dark between them. group -1 = dead
+  const panel = (x, z, g = 0, p = 0.85, y = H, c = YEL, along) => { if (g < 0) return b.box(x, y - 0.05, z, along ? 0.6 : 1.3, 0.12, along ? 1.3 : 0.6, 'paint', { c: 'dark', collide: false, noShadow: true }); return b.lamp(x, y + 0.07, z, c, p, 8.2, g, along ? 0.6 : 1.3, along ? 1.3 : 0.6); };
+  for (const [x, z, g] of [[-22, -22, -1], [-14, -22, 0], [-18, -18, -1], [-10, -18, 2], [-22, -14, 0], [-14, -14, -1], [-18, -10, 1], [-10, -14, -1]]) panel(x, z, g, 0.8, 4);
+  for (const [x, z, g] of [[-5.5, -21.5, -1], [3.5, -22, 1], [-1.5, -16.5, 0], [4.5, -15, -1], [-5.5, -12.5, -1]]) panel(x, z, g);
+  for (const [x, z, g, c] of [[9, -22.6, 0], [18, -22.6, 3], [22, -19.5, -1], [12.5, -19.5, 0], [9.5, -16.5, -1], [19.5, -16.5, 1, SICK], [12, -13.2, -1], [21, -13.2, 0], [11.5, -9.75, 2], [19.5, -9.75, -1]]) panel(x, z, g, 0.75, 3, c);
+  for (const [x, z, g] of [[-21, -5.5, 0], [-15, -5.5, -1], [-21, 0, -1], [-15, 0, 3], [-21, 5.5, 2], [-16.5, 5, -1]]) panel(x, z, g, 0.8);
+  for (const [x, z, g] of [[-10, -6.5, -1], [-4, -4.5, 0], [3, -7.5, -1], [-6, 1.5, 3], [0.5, -0.5, -1], [-2, 6, -1], [6, 2.7, 0], [-10.5, 5.5, -1]]) panel(x, z, g);
+  for (const [x, z, g] of [[10.75, -5.5, 0], [10.75, 1, -1], [14.25, -3.5, 1], [14.25, 3, -1], [17.875, -6, -1], [17.875, 0.5, 0], [17.875, 5.5, -1], [20.9, -5, 3], [20.9, 3, -1]]) panel(x, z, g, 0.75, 3, YEL, true);
+  for (const [x, z, g] of [[-22, 10, -1], [-14, 9.2, 1], [-20.5, 15.5, -1], [-20, 20.6, 2], [-12.5, 19, -1], [-12, 22.5, 0], [-6, 10, -1], [3, 10, 3], [-5, 17, -1], [2.5, 17, 0], [-1, 22, -1]]) panel(x, z, g);
+  for (const [x, z, g] of [[9, 9.8, 0], [17, 9.8, -1], [13, 16.5, -1], [22, 14, 2], [9, 17, -1], [16, 21, 0], [22, 21, -1]]) panel(x, z, g, 0.85, 4);
+  for (const [x, z, g] of [[-8, -1, 0], [0.5, -2, 1]]) b.lamp(x, -1.5, z, AMB, 0.7, 8, g); b.lamp(0.5, -1.5, -22, AMB, 0.7, 8, 1); b.lamp(0, -2.25, -12, RED, 0.65, 8);
+  for (const [x, z, c, g] of [[-22.2, -1.5, RED, 2], [-22.2, 6, AMB, 0], [-17, 8.6, RED, 0], [-3.5, 8.6, AMB, 3]]) b.lamp(x, -2.23, z, c, 0.65, 8, g); b.lamp(-15.2, -1.5, 3.2, RED, 0.75, 8);
+  for (const [x, z, g] of [[5, -6.7, 0], [18.5, -5, 0], [11.5, -2.5, 2], [15, 1.8, 0], [22.2, -5.5, 3], [6.5, 8, 0]]) b.lamp(x, -1.5, z, POOL, 0.72, 8.5, g, 1.6, 0.35); for (const [x, z] of [[11.5, -6.7], [6.8, 1.8]]) b.box(x, -1.62, z, 1.6, 0.12, 0.35, 'paint', { c: 'dark', collide: false, noShadow: true }); b.lamp(22.75, -2.25, -13, POOL, 0.65, 8, 1);
   // --- the round
   for (let i = 0; i < 9; i++) b.spawn(-3.4 + (i % 3) * 2.2, 0, 15 + Math.floor(i / 3) * 1.7, 0);
   b.mspawn(-16.6, L, 3.2).mspawn(-18, 0, -14);
