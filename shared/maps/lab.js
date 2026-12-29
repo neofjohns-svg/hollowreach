@@ -1,5 +1,5 @@
 // Abandoned Laboratory: three storeys around a containment atrium, with an outer ring of specialist rooms.
-import { MapBuilder } from '../mapkit.js';
+import { MapBuilder } from '../mapkit.js'; import dress from './detail/lab.js';
 export default () => {
   const b = new MapBuilder('lab', { fog: [0.018, 0.026, 0.03], far: 42, ambient: [0.05, 0.062, 0.07], amb: 'hum' });
   const r = b.r, COLD = [0.7, 0.92, 1], SICK = [0.6, 1, 0.55], WARM = [1, 0.7, 0.4], RED = [1, 0.18, 0.12];
@@ -52,10 +52,9 @@ export default () => {
   b.air(12.5, 0, -22, 15.5, 8.5, -18, { wall: 'rust' }).air(12.5, 0, -20, 15.5, 2.75, -17).air(12, 5, -21, 14, 8, -18);     // NE lift shaft
   b.air(-15.5, 0, 18.5, -12.5, 8.5, 21.5, { wall: 'rust' }).air(-15.5, 0, 17, -13, 2.75, 19.5).air(-13.5, 5, 19, -11, 8, 21); // SW lift shaft
   for (const [x, z] of [[14, -20], [-14, 20]]) for (let i = 0; i < 5; i++) b.box(x + (i % 2 ? 1.2 : -1.2), 1.3 + i * 1.15, z, 0.6, 0.2, 1.6, 'rust');
-  // --- ventilation (runner-only)
-  b.vent(-20, 2.75, -27, -11, -26).vent(11, 2.75, -25, 22, -24).vent(35, 2.75, -15, 36, -9).vent(12, 2.75, 33, 21, 34);
-  b.vent(-26, 2.75, 11, -25, 21).vent(-22, 2.75, 2, -17, 3).vent(-9.5, 2.5, 9, -8.5, 22);
-  b.vent(-16, 1, -1, -9, 0);
+  // --- ventilation
+  b.vent(-20, 2.25, -27, -11, -26).vent(11, 2.25, -25, 22, -24).vent(35, 2.25, -15, 36, -9).vent(12, 2.25, 33, 21, 34);
+  b.vent(-26, 2.25, 11, -25, 21).vent(-22, 2.25, 2, -17, 3).vent(-9.5, 2, 9, -8.5, 22);
   // --- atrium: the containment column
   b.cyl(0, -5, 0, 2.6, 1, 'metal', { seg: 14 }); b.cyl(0, 6.2, 0, 2.6, 4, 'metal', { seg: 14 });
   for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; if (i === 1) continue; b.cyl(Math.cos(a) * 2.3, -4, Math.sin(a) * 2.3, 0.14, 10.2, 'metal', { seg: 6 }); }
@@ -128,7 +127,7 @@ export default () => {
   b.air(-37, 5, -6, -30, 8, -3.5).air(-37, 5, 4, -30, 8, 6.5).air(30, 5, -6, 39, 8, -3.5).air(35, 5, 4, 39, 8, 6);
   b.air(-39, -5, 2, -33, -2, 4.5).air(-39, -5, 15, -33, -2, 17.5).air(1, -5, -22, 6, -2, -19.5).air(14, -5, -14, 16.5, -2, -1);
   b.air(-49.5, 3.5, 6, -47.5, 5.25, 8).air(47, 3.5, -6.5, 49, 5.25, -4.5).air(-53, -2, 6, -51, 0.25, 8);          // drops between storeys
-  b.vent(-40.5, 2.75, -21, -36.5, -20).vent(-7, 2.75, -41, -6, -35.25).vent(40, 2.75, 35.5, 41, 46);
+  b.vent(-40.5, 2.25, -23, -36.5, -22).vent(-0.5, 2.25, -41, 0.5, -35.25).vent(41, 2.25, 35.5, 42, 46);
   // small parts, reused everywhere
   const screen = (x, y, z, w, h, axis, c, g = 0) => { b.box(x, y, z, axis === 'x' ? w + 0.12 : 0.1, h + 0.12, axis === 'x' ? 0.1 : w + 0.12, 'metal', { collide: false, noShadow: true }); b.box(x, y + 0.06, z, axis === 'x' ? w : 0.13, h, axis === 'x' ? 0.13 : w, 'lamp', { em: g + 1, tint: c, collide: false, noShadow: true }); };
   const desk = (x, y, z, axis, c, g) => { const X = axis === 'x'; b.box(x, y + 0.72, z, X ? 2.2 : 0.9, 0.08, X ? 0.9 : 2.2, 'metal'); both((s) => b.box(x + (X ? s : 0), y, z + (X ? 0 : s), X ? 0.08 : 0.8, 0.72, X ? 0.8 : 0.08, 'metal')); screen(x, y + 0.86, z, 0.7, 0.45, axis, c, g); };
@@ -190,5 +189,5 @@ export default () => {
   b.relay(33, 0, -17).relay(35, 0, 7).relay(-20, 0, 33).relay(-35, 0, 3).relay(-20, 0, -34).relay(3, -5, 8).relay(35, -5, 34).relay(9, 5, 26).relay(-29, 5, 10).relay(8.7, 0, 29).relay(-43, 0, -34).relay(-52.8, 0, 9.6).relay(-42, 0, 28).relay(52.6, 0, -17.2).relay(42, 0, 7.6).relay(54, 0, 15.5).relay(0, 0, 51.5).relay(-37.4, 5, 8).relay(48.8, 5, 4).relay(20.6, -5, -14.2);
   b.cell(23, 0, -33).cell(-36, 0, 22).cell(-6, 5, -28).cell(29, 5, -8).cell(-32, -5, 20).cell(26.7, -5, 4).cell(35, 5, 15).cell(-36, 0, -18).cell(0, 0, -48.8).cell(-50, 0, -20).cell(-43, 0, 18.6).cell(53, 0, -33).cell(41.6, 5, 34.6).cell(12.4, 0, 47.4).cell(-46, 5, -7).cell(-43, -5, 20.6).cell(13.7, -5, -15);
   b.exit(-23, 0, -15.2).exit(8, 0, 22.5).exit(35.8, 0, -2, 'z').exit(-8, 0, 47.2, 'z');
-  return b.build();
+  dress(b); return b.build();
 };

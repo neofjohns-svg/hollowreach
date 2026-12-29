@@ -2,7 +2,7 @@
 // Levels start as solid matter; `air` carves space and `solid` puts matter back. Colliders and
 // render faces both come from the same grid, so walls can never have gaps, and the outside of
 // the map is always solid. Free-form props (rotated boxes, cylinders, spheres) go on top.
-import { CollisionWorld, BOX, CYL, SPHERE, MASK_ALL, MASK_MONSTER } from './collision.js';
+import { CollisionWorld, BOX, CYL, SPHERE, MASK_ALL } from './collision.js';
 import { eulerMat, rng, hashStr, v3 } from './math.js';
 
 // layer = slice of the texture array; snd = contact sound family
@@ -13,15 +13,24 @@ export const MATS = {
   marble: { layer: 9, snd: 'tile' }, plaster: { layer: 10, snd: 'stone' }, grate: { layer: 11, snd: 'metal' },
   glass: { layer: 12, snd: 'glass', slip: 0.12 }, carpet: { layer: 13, snd: 'dirt' }, lamp: { layer: 14, snd: 'metal' },
   brick: { layer: 15, snd: 'stone' }, leaves: { layer: 16, snd: 'dirt' }, crystal: { layer: 17, snd: 'glass' },
-  hazard: { layer: 18, snd: 'metal' }, ward: { layer: 14, snd: 'metal' }, none: { layer: 0, snd: 'stone', hidden: true },
+  hazard: { layer: 18, snd: 'metal' }, paint: { layer: 19, snd: 'wood' }, none: { layer: 0, snd: 'stone', hidden: true },
 };
+/** Colours a prop can be given with `c`. They multiply its texture; `paint` is a plain, slightly worn white made for this. */
+export const TINTS = {
+  white: [1, 1, 1], cream: [0.95, 0.87, 0.7], grey: [0.5, 0.5, 0.52], dark: [0.2, 0.2, 0.23], black: [0.07, 0.07, 0.08], red: [0.75, 0.13, 0.1], crimson: [0.42, 0.05, 0.07], orange: [0.92, 0.42, 0.1], yellow: [0.95, 0.76, 0.2], gold: [1, 0.72, 0.28],
+  lime: [0.55, 0.8, 0.25], green: [0.2, 0.5, 0.22], forest: [0.1, 0.28, 0.14], teal: [0.12, 0.5, 0.5], sky: [0.42, 0.7, 0.92], blue: [0.14, 0.3, 0.68], navy: [0.08, 0.12, 0.3], purple: [0.38, 0.18, 0.55], pink: [0.92, 0.45, 0.6], brown: [0.36, 0.22, 0.13],
+  tan: [0.68, 0.52, 0.34], rust: [0.55, 0.26, 0.12], moss: [0.45, 0.6, 0.3], bone: [0.86, 0.8, 0.66], pale: [1.45, 1.4, 1.35], shade: [0.6, 0.58, 0.58], water: [0.07, 0.1, 0.12], fern: [1.5, 1.9, 1.2], autumn: [2.6, 1.5, 0.7],
+};
+export const TINT_ID = Object.fromEntries(Object.keys(TINTS).map((k, i) => [k, i + 1]));
+const VENT = 1.75; // clear width and height of a duct: the monster's body needs about 1.4
 const snap = (v) => Math.round(v * 4) / 4;
 
+const DUCT = { floor: 'grate', wall: 'metal', ceil: 'metal', plain: true };
 export class MapBuilder {
   constructor(id, meta) {
     this.id = id; this.meta = meta; this.r = rng(hashStr(id) + (meta.seed || 0));
     this.ops = []; this.props = []; this.lights = [];
-    this.spawns = []; this.monsterSpawns = []; this.relays = []; this.cells = []; this.exits = []; this.doors = []; this.water = [];
+    this.spawns = []; this.monsterSpawns = []; this.relays = []; this.cells = []; this.exits = []; this.doors = []; this.water = []; this.vents = []; this.strips = [];
     this.def = { floor: 'concrete', wall: 'concrete', ceil: 'concrete' };
   }
   mats(floor, wall, ceil) { this.def = { floor, wall, ceil }; return this; }
@@ -47,6 +56,9 @@ export class MapBuilder {
     }
     return this;
   }
+
+  /** Trim that follows every wall: `rules` maps a wall material (or '*') to { foot, head } strips of { h, d, mat, c }, and `rubble` stones per metre. */
+  trim(rules) { this.trims = rules; return this; }
 
   // --- props. (x,z) is the centre and y the *base* for box/cyl; sphere uses its centre.
   prop(p) { this.props.push(p); return p; }
@@ -77,23 +89,23 @@ export class MapBuilder {
     this.box(x, y - 0.12, z, w, 0.12, d, 'lamp', { em: group + 1, tint: color, collide: false, noShadow: true });
     return this.light(x, y - 0.35, z, color, power, radius, group);
   }
-  /** Bars only the monster collides with: runner-only shortcuts. axis = direction the bars span. */
-  ward(x, y, z, w, h, axis = 'x') {
-    const o = { mask: MASK_MONSTER, noShadow: true };
-    this.box(x, y, z, axis === 'x' ? w : 0.12, h, axis === 'x' ? 0.12 : w, 'none', { ...o });
-    const n = Math.max(2, Math.round(w / 0.35));
-    for (let i = 0; i < n; i++) {
-      const k = -w / 2 + (w * (i + 0.5)) / n;
-      this.cyl(x + (axis === 'x' ? k : 0), y, z + (axis === 'x' ? 0 : k), 0.018, h, 'ward', { collide: false, noShadow: true, em: 1, tint: [0.35, 0.8, 1], seg: 4 });
-    }
-    return this;
+  /** Duct along its longer side, centred on the box given. Wide enough for the monster to follow a runner in. */
+  vent(x0, y, z0, x1, z1) {
+    [x0, x1] = [Math.min(x0, x1), Math.max(x0, x1)]; [z0, z1] = [Math.min(z0, z1), Math.max(z0, z1)]; const X = x1 - x0 > z1 - z0, h = VENT / 2, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (X) this.air(x0, y, cz - h, x1, y + VENT, cz + h, DUCT); else this.air(cx - h, y, z0, cx + h, y + VENT, z1, DUCT);
+    this.vents.push({ X, a: X ? x0 : z0, b: X ? x1 : z1, c: snap((X ? cz : cx) - h) + h, y: snap(y), runs: [] }); return this;
   }
-  /** Crawl space with wards at both ends (axis x or z). */
-  vent(x0, y, z0, x1, z1, s = 1) {
-    this.air(x0, y, z0, x1, y + s, z1, { floor: 'grate', wall: 'metal', ceil: 'metal' });
-    if (Math.abs(x1 - x0) > Math.abs(z1 - z0)) for (const x of [x0 + 1.1, x1 - 1.1]) this.ward(x, y, (z0 + z1) / 2, Math.abs(z1 - z0), s, 'z');
-    else for (const z of [z0 + 1.1, z1 - 1.1]) this.ward((x0 + x1) / 2, y, z, Math.abs(x1 - x0), s, 'x');
-    return this;
+  /** Find where each duct is really enclosed, and frame those mouths. */
+  _finishVents(solid) {
+    const h = VENT / 2; for (const v of this.vents) {
+      const P = (t, side, y) => (v.X ? solid(t, y, v.c + side) : solid(v.c + side, y, t)), shut = (t) => P(t, -h - 0.1, v.y + h) && P(t, h + 0.1, v.y + h) && P(t, 0, v.y - 0.1) && P(t, 0, v.y + VENT + 0.1);
+      let from = null; for (let t = v.a + 0.125; t <= v.b + 0.13; t += 0.25) { const on = t < v.b && shut(t); if (on && from === null) from = t - 0.125; if (!on && from !== null) { v.runs.push([from, t - 0.125]); from = null; } }
+      for (const [a, b] of v.runs) for (const [t, d] of [[a, 1], [b, -1]]) {
+        const box = (along, up, across, l, hh, w, mat, o) => (v.X ? this.box(t + along * d, v.y + up, v.c + across, l, hh, w, mat, o) : this.box(v.c + across, v.y + up, t + along * d, w, hh, l, mat, o)), N = { collide: false, noShadow: true };
+        for (const s of [-1, 1]) { box(-0.03, 0, s * (h + 0.05), 0.1, VENT, 0.14, 'metal', N); for (const k of [0.15, 0.5, 0.85]) box(-0.09, VENT * k, s * (h + 0.05), 0.04, 0.05, 0.05, 'metal', { ...N, c: 'dark' }); } box(-0.03, VENT - 0.02, 0, 0.1, 0.14, VENT + 0.24, 'metal', N); box(-0.03, -0.12, 0, 0.1, 0.14, VENT + 0.24, 'metal', N);
+        for (let q = 0.9; q < (b - a) / 2; q += 1.5) box(q, VENT - 0.05, 0, 0.06, 0.05, VENT, 'metal', { ...N, c: 'dark' }); // seams
+      }
+    }
   }
   /** Sliding security door filling an opening; slides up when open. */
   door(x, y, z, w, h, axis = 'x', mode = 'auto') { this.doors.push({ id: this.doors.length, x, y, z, w, h, axis, mode }); return this; }
@@ -127,6 +139,8 @@ export class MapBuilder {
       const v = o.air ? k + 1 : -(k + 1);
       for (let x = lo[0]; x < Math.min(hi[0], nx); x++) for (let y = lo[1]; y < Math.min(hi[1], ny); y++) { const b = idx(x, y, 0); cell.fill(v, b + lo[2], b + Math.min(hi[2], nz)); }
     });
+    const cellAt = (x, y, z) => { const p = [x, y, z].map((v, i) => lower(ax[i], v + 2e-6) - 1); return p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= nx || p[1] >= ny || p[2] >= nz ? 0 : cell[idx(...p)]; };
+    this._finishVents((x, y, z) => cellAt(x, y, z) <= 0);
     // 2. merge solid cells into large boxes, keeping only those that touch air
     const near = new Uint8Array(cell.length);
     for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) if (cell[idx(x, y, z)] > 0)
@@ -151,8 +165,26 @@ export class MapBuilder {
     for (const p of this.props) if (p.collide !== false) prims.push(p);
     for (const p of prims) { const m = MATS[p.mat]; p.slip = m.slip; p.snd = m.snd; p.mask ??= MASK_ALL; }
     const solidFlags = { X, Y, Z, nx, ny, nz, cell, idx };
-    const { id, meta, ops, props, lights, spawns, monsterSpawns, relays, cells, exits, doors, water } = this;
-    return { id, meta, bounds: ext, prims, grid: solidFlags, ops, props, lights, spawns, monsterSpawns, relays, cells, exits, doors, water };
+    const { id, meta, ops, props, strips, vents, lights, spawns, monsterSpawns, relays, cells, exits, doors, water } = this;
+    return { id, meta, bounds: ext, prims, grid: solidFlags, ops, props, strips, vents, lights, spawns, monsterSpawns, relays, cells, exits, doors, water,
+      /** Wall trim and rubble: only for looks and slow to work out, so only the bake asks for it. */
+      decorate: () => { if (this.trims) this._trim(X, Y, Z, cell, idx); this.trims = null; } };
+  }
+  _trim(X, Y, Z, cell, idx) {
+    const nx = X.length - 1, ny = Y.length - 1, nz = Z.length - 1, at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz ? 0 : cell[idx(x, y, z)]), R = rng(hashStr(this.id) + 5), N = { collide: false, noShadow: true };
+    for (const alongX of [true, false]) for (const s of [-1, 1]) for (let y = 0; y < ny; y++) { // a wall edge: air, solid beside it, and solid below (foot) or above (head)
+      const nu = alongX ? nx : nz, nw = alongX ? nz : nx, U = alongX ? X : Z, W = alongX ? Z : X, get = (u, yy, w) => (alongX ? at(u, yy, w) : at(w, yy, u));
+      for (let w = 0; w < nw; w++) for (const where of ['foot', 'head']) {
+        let from = -1, rule = null; for (let u = 0; u <= nu; u++) {
+          let q = null; const c = u < nu ? get(u, y, w) : 0; if (c > 0) { const side = get(u, y, w + s), m = this.ops[c - 1].m; if (side <= 0 && !m.plain && get(u, y + (where === 'foot' ? -1 : 1), w) <= 0) q = this.trims[(side < 0 && this.ops[-side - 1].mat) || m.wall]?.[where] || null; }
+          if (q === rule) continue; if (rule) this._strip(alongX, s, U[from], U[u], where === 'foot' ? Y[y] : Y[y + 1], s > 0 ? W[w + 1] : W[w], where, rule, R, N); rule = q; from = u;
+        }
+      }
+    }
+  }
+  _strip(X, s, a, b, y, wall, where, q, R, N) {
+    if (q.h && b - a > 0.2) this.strips.push({ X, s, a, b, y0: where === 'foot' ? y : y - q.h, y1: where === 'foot' ? y + q.h : y, wall, d: q.d, mat: q.mat, c: q.c, foot: where === 'foot' });
+    if (q.stones) for (let t = a + R() / q.stones; t < b; t += (0.5 + R()) / q.stones) { const z = (0.12 + R() * R() * 0.42) * (q.size || 1), o = wall - s * z * 0.35, k = [z * (1 + R() * 0.7), z * (0.6 + R() * 0.6), z * (0.8 + R() * 0.5)], e = { ...N, rx: R() * 0.8 - 0.4, ry: R() * 3, rz: R() * 0.8 - 0.4, c: q.c, small: true }; if (where === 'foot') this.box(X ? t : o, y - k[1] * 0.3, X ? o : t, ...k, q.mat, e); else if (R() < 0.6) this.prop({ t: 3, x: X ? t : o, y: y + 0.05, z: X ? o : t, r: z * 0.45, h: -(0.3 + R() * 1.1) * (q.size || 1), mat: q.mat, seg: 5, c: q.c, ...N }); }
   }
 }
 function lower(a, v) { let l = 0, h = a.length; while (l < h) { const m = (l + h) >> 1; if (a[m] < v - 1e-6) l = m + 1; else h = m; } return l; }

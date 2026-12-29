@@ -1,5 +1,5 @@
 // Dark Forest: trees to climb, a treetop walkway network, cabins and passages underneath.
-import { MapBuilder } from '../mapkit.js';
+import { MapBuilder } from '../mapkit.js'; import dress from './detail/forest.js';
 export default () => {
   const b = new MapBuilder('forest', { fog: [0.035, 0.05, 0.062], far: 40, ambient: [0.06, 0.075, 0.09], amb: 'wind', sun: { dir: [0.42, 0.8, -0.3], color: [0.3, 0.42, 0.62], power: 0.55 }, sky: true });
   const r = b.r, FIRE = [1, 0.55, 0.22], BLUE = [0.35, 0.75, 1], COLD = [0.6, 0.8, 1];
@@ -24,7 +24,7 @@ export default () => {
   for (const [x, z] of [[-22.5, -18.5], [24, 22], [-19, 25], [26.5, -22], [4, 0], [-3, 3.5]]) { b.box(x + 0.75, -4.95, z, 0.5, 2.2, 0.9, 'planks'); b.box(x - 0.75, -1.6, z, 0.35, 0.15, 1.2, 'planks'); }
   b.vent(-6, -5, 12.5, -5, 24); b.vent(14, -5, -4.5, 24, -3.5); b.air(-8, -5, 23, 6, -2.5, 25.5).air(-22, -5, 23, -6, -2.5, 25.5).air(4, -5, -5, 15, -2.5, -2.5).air(23, -5, -22, 25.5, -2.5, -3); b.air(-7, -5, 8, -4, -2.5, 13.5);
   // --- rolling ground (huge half-buried spheres)
-  for (const [x, z, R, h] of [[-12, -30, 26, 2.2], [14, 32, 24, 2], [-32, -8, 18, 1.8], [12, -12, 16, 1.3], [-10, 14, 15, 1.2], [36, -10, 14, 1.5]]) b.sphere(x, h - R, z, R, 'grass', { cap: -0.2 });
+  const HILLS = [[-12, -30, 26, 2.2], [14, 32, 24, 2], [-32, -8, 18, 1.8], [12, -12, 16, 1.3], [-10, 14, 15, 1.2], [36, -10, 14, 1.5]]; for (const [x, z, R, h] of HILLS) b.sphere(x, h - R, z, R, 'grass', { cap: -0.2 });
   // --- the great tree
   b.cyl(0.6, 0, 0.6, 1.9, 16.5, 'bark', { seg: 14 });
   for (let i = 0; i < 7; i++) { const a = i * 0.9 + 0.55; b.beam([0.6 + Math.cos(a) * 1.4, 1.5, 0.6 + Math.sin(a) * 1.4], [0.6 + Math.cos(a) * 4.6, -0.2, 0.6 + Math.sin(a) * 4.6], 0.42, 'bark'); }
@@ -51,7 +51,7 @@ export default () => {
     b.box(x - w * 0.3, 0, z - d * 0.3, 1.6, 0.9, 1, 'planks'); b.box(x + w * 0.33, 0, z + d * 0.25, 1, 1.8, 0.6, 'planks');
     b.light(x, 2.6, z, FIRE, 1.3, 10, x > 0 ? 1 : 0); b.cyl(x, 2.55, z, 0.12, 0.28, 'lamp', { em: x > 0 ? 2 : 1, tint: FIRE, collide: false, noShadow: true, seg: 6 });
   };
-  cabin(-23.5, -19.5, 7, 6, 1); cabin(25, 21, 7, 6.5, -1); cabin(-20, 26, 6.5, 7, -1); cabin(25, -23, 7, 6.5, 1);
+  const CABINS = [[-23.5, -19.5, 7, 6, 1], [25, 21, 7, 6.5, -1], [-20, 26, 6.5, 7, -1], [25, -23, 7, 6.5, 1]], limbs = []; for (const c of CABINS) cabin(...c);
   // --- forest: thick trunks whose long limbs reach for their neighbours, so the canopy is a route of its own
   const cabins = [[-23.5, -19.5, 5.6], [25, 21, 5.6], [-20, 26, 5.6], [25, -23, 5.6]];
   const taken = [[0.6, 0.6, 6], ...cabins.map((c) => [c[0], c[1], 6.4]), [33, 33, 6], [-34, -34, 4.5], [-33, 12, 4], [12, -36.5, 4], [36, -18, 4], [39, 10, 4], [-39, 8, 4], ...hubs.map((h) => [...h, 4.6])], spots = [];
@@ -61,7 +61,7 @@ export default () => {
   const limb = (t, a, y, L) => { // two stout segments: rises from the trunk, then levels out into a runway
     const at = (d, up) => [t.x + Math.cos(a) * d, y + up, t.z + Math.sin(a) * d], k = L * 0.45;
     for (let d = 1; d <= L; d += 0.5) { const q = at(d, 0); if (Math.abs(q[0]) > 38.5 || Math.abs(q[2]) > 38.5 || (y < 4.6 && cabins.some((c) => Math.hypot(c[0] - q[0], c[1] - q[2]) < c[2] - 0.6))) return false; }
-    b.beam(at(t.R * 0.4, -0.35), at(k, 0.25), 0.32, 'bark', { seg: 7 }); b.beam(at(k - 0.12, 0.25), at(L, 0.45), 0.27, 'bark', { seg: 6, noShadow: true }); t.dirs.push(a); return true;
+    b.beam(at(t.R * 0.4, -0.35), at(k, 0.25), 0.32, 'bark', { seg: 7 }); b.beam(at(k - 0.12, 0.25), at(L, 0.45), 0.27, 'bark', { seg: 6, noShadow: true }); t.dirs.push(a); limbs.push({ a, at: (f) => at(k + (L - k) * f, 0.05 + 0.2 * f) }); return true;
   };
   const GAP = 0.6, links = []; // open air left between two facing limbs
   trees.forEach((t, i) => {
@@ -87,5 +87,5 @@ export default () => {
   b.relay(-26, 0, -21.5).relay(27.8, 0, 19).relay(-17.8, 0, 28.6).relay(27.7, 0, -25.5).relay(0.6, 10.25, 3.4).relay(-28, 5, 0.9).relay(29, 5.5, -9.7).relay(-3, -5, -3).relay(-25.4, -5, -21.3).relay(27, -5, 23).relay(-6, 5, -27.6);
   b.cell(-36, 0, -20).cell(36, 0, -34).cell(12, 6, -14.6).cell(-16, 6, 14.5).cell(33, -4, 4).cell(-34, -4.5, 1.5).cell(5, 0, 36).cell(-34, 0, 36).cell(26, 5, 26.6);
   b.exit(-33, 0, 12, 'z').exit(12, 0, -36.5).exit(36, 0, -18, 'z');
-  return b.build();
+  dress(b, { trees, limbs, hubs, hy, hills: HILLS, cabins: CABINS }); return b.build();
 };

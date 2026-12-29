@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { getMap, staticWorld } from '../shared/maps/index.js';
 import { Nav } from '../shared/nav.js';
 import { MASK_MONSTER } from '../shared/collision.js';
-import { Sim } from './sim.js';
+import { Sim, armRun } from './sim.js';
+import { ROLES } from '../shared/rules.js';
 import { rng, dist } from '../shared/math.js';
 
 const f = (p) => `(${p.x},${p.y.toFixed(1)},${p.z})`;
@@ -23,6 +24,16 @@ export default function checkMap(id) {
       const mn = new Nav(world, { radius: 0.4, reach: 2.8, mask: MASK_MONSTER });
       for (const s of map.monsterSpawns) { const m = mn.flood(s); for (const k of ['relays', 'cells', 'exits', 'spawns']) map[k].forEach((p, i) => { if (!reach(mn, m.prev, p)) bad.push(`monster ${f(s)} -> ${k}[${i}] ${f(p)}`); }); }
     }
+    assert.deepEqual(bad, []);
+  });
+  if (map.vents.length) test(`${id}: runners and the double-size monster can both get through every vent`, () => {
+    const mid = (v, [a, b]) => { const t = (a + b) / 2; return v.X ? { x: t, y: v.y + 0.87, z: v.c } : { x: v.c, y: v.y + 0.87, z: t }; }, bad = [];
+    const runner = new Nav(world), A = runner.flood(map.spawns[0]).prev, beast = new Nav(world, { radius: 0.4, reach: 2.8, mask: MASK_MONSTER }), B = beast.flood(map.monsterSpawns[0]).prev;
+    map.vents.forEach((v, i) => { if (!v.runs.length) bad.push(`vent ${i} is not enclosed anywhere`); for (const q of v.runs) { const p = mid(v, q), s = runner.nearest(p, 2), m = beast.nearest(p, 2); if (!(s >= 0 && A[s] >= 0)) bad.push(`runners cannot reach vent ${i}`); if (!(m >= 0 && B[m] >= 0)) bad.push(`the monster cannot reach vent ${i}`); if (2 * world.distance(p, 2) < 1.69) bad.push(`vent ${i} is too narrow`); } });
+    // and really crawl one from end to end, at the monster's size
+    const v = map.vents.filter((q) => q.runs.length).sort((a, b) => b.runs[0][1] - b.runs[0][0] - (a.runs[0][1] - a.runs[0][0]))[0], [a, b] = v.runs[0], S = ROLES.monster.size, k = (p) => ({ x: p.x * S, y: p.y * S, z: p.z * S }), at = (t) => (v.X ? { x: t, y: v.y + 1, z: v.c } : { x: v.c, y: v.y + 1, z: t });
+    const s = new Sim(world, { start: at(a + 0.4), yaw: v.X ? -Math.PI / 2 : Math.PI }), up = s.L.update.bind(s.L); s.L.size = S; s.L.boost = ROLES.monster.boost; s.L.pace = ROLES.monster.pace; s.L.mask = MASK_MONSTER; s.L.update = (dt, i) => up(dt, { ...i, head: k(i.head), hands: i.hands.map(k) }); s.L.teleport(at(a + 0.4), v.X ? -Math.PI / 2 : Math.PI, { ...s.input, head: k(s.input.head), hands: s.input.hands.map(k) });
+    let far = a; for (let i = 0; i < 40 && far < b; i++) { armRun(s, 0.4, { period: 0.8, reach: 0.35, dig: 0.56 }); far = v.X ? s.L.head.x : s.L.head.z; } if (far < b - 0.3) bad.push(`the monster got stuck ${(far - a).toFixed(1)} m into a ${(b - a).toFixed(1)} m vent`);
     assert.deepEqual(bad, []);
   });
   test(`${id}: spawns and objectives sit in clear space`, () => {

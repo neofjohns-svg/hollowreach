@@ -1,6 +1,6 @@
 // Procedural, tileable 256x256 textures packed into one array texture (single world material).
 import { rng } from '../shared/math.js';
-export const TEX = 256, LAYERS = 19;
+export const TEX = 256, LAYERS = 21;
 const smooth = (t) => t * t * (3 - 2 * t);
 function noise(seed, per) { const r = rng(seed), g = Array.from({ length: per * per }, r); return (x, y) => { x = (x * per) % per; y = (y * per) % per; const X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y), X1 = (X + 1) % per, Y1 = (Y + 1) % per; return (g[Y * per + X] * (1 - a) + g[Y * per + X1] * a) * (1 - b) + (g[Y1 * per + X] * (1 - a) + g[Y1 * per + X1] * a) * b; }; }
 const fbm = (seed, base = 4, oct = 4) => { const n = Array.from({ length: oct }, (_, i) => noise(seed + i * 71, base << i)); return (x, y) => { let s = 0, a = 0.5, t = 0; for (const f of n) { s += f(x, y) * a; t += a; a *= 0.55; } return s / t; }; };
@@ -29,6 +29,8 @@ export function makeTextures() {
     (x, y) => mul(mix([0.07, 0.13, 0.08], [0.2, 0.29, 0.14], C(x, y)), 0.6 + 0.8 * S(x, y)),                                                                                                 // leaves
     (x, y) => mix([0.42, 0.3, 0.6], [0.8, 0.68, 1], clamp(Math.abs(B(x, y) - 0.5) * 5)),                                                                                                     // crystal
     (x, y) => mul((x * 4 + y * 4) % 1 < 0.5 ? [0.72, 0.55, 0.1] : [0.13, 0.12, 0.12], 0.6 + 0.6 * A(x, y)),                                                                                  // hazard
+    (x, y) => mul([0.9, 0.89, 0.86], 0.78 + 0.2 * B(x, y) + 0.1 * S(x, y) - 0.25 * clamp((D(x, y) - 0.62) * 5)),                                                                                  // paint
+    (x, y) => { const v = 0.5 + (S(x, y) - 0.5) * 0.42 + (C(x, y) - 0.5) * 0.42; return [v, v, v]; },                                      // fine grain laid over everything up close
   ];
   const out = new Uint8Array(TEX * TEX * 3 * LAYERS); let o = 0;
   for (const f of L) for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) for (const v of f((x + 0.5) / TEX, (y + 0.5) / TEX)) out[o++] = Math.round(clamp(v) * 255);

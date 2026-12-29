@@ -1,5 +1,5 @@
 // Underground Mines: caverns stacked around a central shaft.
-import { MapBuilder } from '../mapkit.js';
+import { MapBuilder } from '../mapkit.js'; import furnish from './detail/mines.js';
 export default () => {
   const b = new MapBuilder('mines', { fog: [0.022, 0.018, 0.016], far: 40, ambient: [0.055, 0.048, 0.045], amb: 'drips' });
   const r = b.r, OIL = [1, 0.62, 0.28], BLUE = [0.35, 0.6, 1], VIO = [0.7, 0.45, 1];
@@ -32,7 +32,7 @@ export default () => {
   b.air(-39, -9, -20, -36, 3, -17).air(-39, 0, -20, -36, 3, -4).air(-39, 0, -7, -12, 2.5, -4.5); // lake up to headframe
   for (const [x, z, y0, n] of [[21.5, 15.5, -13, 11], [-25.5, 27.5, -4, 5], [-37.5, -18.5, -7.8, 7]])
     for (let i = 0; i < n; i++) { const k = i % 4; b.box(x + [1.1, 0, -1.1, 0][k], y0 + i * 1.2, z + [0, 1.1, 0, -1.1][k], k % 2 ? 1.6 : 0.8, 0.18, k % 2 ? 0.8 : 1.6, 'planks'); }
-  // low crawls (runner-only)
+  // low crawls
   b.vent(14.5, 0, -24, 5, -23); b.air(4, 0, -24.5, 7, 2.5, -9.5); b.vent(-16, 0, 11, -15, 22); b.air(-17, 0, 20, -14, 2.5, 31); b.vent(9, -16, -1, 18, 0); b.air(17, -16, -3, 20, -13.5, 9); b.air(17, -15, 8, 20, -11.5, 12);
   // --- central shaft: timber headframe, platforms spiralling down
   for (const [x, z] of [[-3.8, -3.8], [3.8, -3.8], [3.8, 3.8], [-3.8, 3.8]]) b.box(x, 0, z, 0.45, 9, 0.45, 'planks');
@@ -74,5 +74,5 @@ export default () => {
   b.relay(-9, 0, -4).relay(24, -14, 30).relay(-26, -5, 28.4).relay(4, -16, -5).relay(-2, 0, 34.5).relay(33, 0, 3).relay(-37.3, 0, -15).relay(-19, -9, -14).relay(24, 0, 34).relay(12.5, -14, 24);
   b.cell(10, 0, 5).cell(-34, -5, 21).cell(30, -14, 22).cell(-31, -8.5, -20).cell(-5, -16, 5).cell(5.5, 0, -11).cell(-15, 2, 32.5).cell(37.5, -7, -6);
   b.exit(-8, 0, 8.5, 'z').exit(29, -14, 21.5, 'z').exit(-19, -5, 21, 'z');
-  return b.build();
+  furnish(b); return b.build();
 };

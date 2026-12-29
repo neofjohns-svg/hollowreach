@@ -3,6 +3,7 @@
 These cannot be verified without a physical Quest. The automated tests cover game logic, networking and an emulated headset. The Docker image has been built and run with 10 simulated players on 0.1 CPU. Deploying to Render itself has not been tested.
 
 **Performance (Quest 2)**
+- [ ] The detailed maps still hold 72 FPS: check the mall concourse and the forest first (up to ~210,000 triangles and ~110 draws per eye)
 - [ ] Holds 72 FPS in all four maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
 - [ ] Voice with several people talking does not cost frames
@@ -18,6 +19,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 
 **The Hush**
 - [ ] At twice the size it is comfortable to play and fits through doorways
+- [ ] The Hush can chase someone through the vents without feeling cramped or sick
 - [ ] Grabbing, pulling the head off, throwing the head and dropping someone feel right (`grabRadius`, `ripSpread`)
 - [ ] Being held is frightening, not nauseating
 

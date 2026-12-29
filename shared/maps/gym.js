@@ -1,5 +1,5 @@
 // Lobby and movement playground. Every technique has a place to practise it.
-import { MapBuilder } from '../mapkit.js';
+import { MapBuilder } from '../mapkit.js'; import dress from './detail/gym.js';
 export default () => {
   const b = new MapBuilder('gym', { fog: [0.05, 0.045, 0.06], far: 60, ambient: [0.17, 0.16, 0.2], amb: 'burrow' });
   b.mats('planks', 'rock', 'rock').air(-16, 0, -16, 16, 10, 16);
@@ -29,5 +29,5 @@ export default () => {
   b.lamp(-12, 2.5, -11.5, [0.4, 0.8, 1], 0.7, 6); b.lamp(12.2, 6.8, -11.7, W, 0.9, 8);
   for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; b.spawn(Math.cos(a) * 1.9 - 1, 0, Math.sin(a) * 1.9 + 0.2 - 3.4, Math.PI); }
   b.mspawn(0, 0, -4);
-  return b.build();
+  dress(b); return b.build();
 };

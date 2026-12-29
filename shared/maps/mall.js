@@ -1,5 +1,5 @@
 // Abandoned Shopping Centre: a three-storey concourse, shops both sides, service corridors behind.
-import { MapBuilder } from '../mapkit.js';
+import { MapBuilder } from '../mapkit.js'; import dress from './detail/mall.js';
 export default () => {
   const b = new MapBuilder('mall', { fog: [0.022, 0.02, 0.03], far: 46, ambient: [0.052, 0.05, 0.068], amb: 'muzak' });
   const r = b.r, NEON = [[1, 0.25, 0.55], [0.3, 0.9, 1], [1, 0.75, 0.3], [0.55, 1, 0.45]], MOON = [0.5, 0.62, 1], WARM = [1, 0.72, 0.42];
@@ -47,9 +47,9 @@ export default () => {
   b.air(-22, -2, -4, -18, 0.5, 0).air(18, -2, -3, 22, 0.5, 1);   // collapsed concourse floor into the basement
   b.ramp([-20, 0, -4.2], [-20, -5, -13], 2, 'concrete', 0.25); b.ramp([22, 0, -0.5], [30, -5, -0.5], 2, 'concrete', 0.25);
   b.air(-32, 3.5, 16, -29, 5.5, 19).air(25, 3.5, -18, 28, 5.5, -15);   // holes between shop floors
-  // --- runner-only ducts over the shops
-  b.vent(-26.5, 2.75, -18, -24, -17).vent(23.5, 2.75, 17, 26, 18).vent(-1.5, 7.75, 17, 1, 18).vent(-3, 5, -23, -2, -19.5); b.vent(-12, -2.25 - 1.5, 10, -11, 21.5); b.air(-13, -5, 1, -10, -2.25, 11).air(-13, -5, 1, -8.5, -2.5, 3);
-  b.vent(36, 2.75, 8.5, 37.5, 9.5, 1); b.vent(-13, 10.5, -12, 3, -11);
+  // --- ducts over the shops
+  b.vent(-27, 2.25, -18, -23.5, -17).vent(23, 2.25, 17, 26.5, 18).vent(-2, 7.25, 17, 1.5, 18); b.vent(-12, -3.75, 10, -11, 21.5); b.air(-13, -5, 1, -10, -2.25, 11).air(-13, -5, 1, -8.5, -2.5, 3);
+  b.vent(35.5, 2.25, 9.5, 40.5, 10.5); b.vent(-13, 10.5, -12, 3, -11);
   // --- escalators (stopped) and planters
   const esc = (x0, y0, x1, y1, z) => { b.ramp([x0, y0, z], [x1, y1, z], 1.5, 'grate', 0.35); for (const s of [-0.85, 0.85]) b.ramp([x0, y0 + 0.85, z + s], [x1, y1 + 0.85, z + s], 0.14, 'metal', 0.6, { noShadow: true }); };
   esc(-6, 0, -14.6, 5, 1.6); esc(3, 0, 10.6, 5, -1.6); esc(-14.4, 5, -3.6, 10, -1.6); esc(13.6, 5, 20.4, 10, 1.6);
@@ -89,5 +89,5 @@ export default () => {
   b.relay(-36, 0, 19).relay(35.5, 0, -19.5).relay(-24, -5, -2).relay(30.8, -5, 10).relay(-14, 10, 22.5).relay(35, 10, 14).relay(-36, 5, -19).relay(4, 5, 12.5).relay(16, 0, 24).relay(-41.2, 5, 5);
   b.cell(36, 5, 10).cell(-35, 10, -22).cell(4, 10, -23).cell(-9, 0, -23.5).cell(18.5, -5, 22).cell(-36, 5, 12).cell(9, 5, -19.5).cell(-29, -5, -17);
   b.exit(35.7, 0, 3, 'z').exit(-35.7, 0, 3, 'z').exit(9, -5, 16.5);
-  return b.build();
+  dress(b, shops); return b.build();
 };

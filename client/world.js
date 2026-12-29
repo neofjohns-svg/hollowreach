@@ -1,12 +1,12 @@
 // Level rendering. One material and one array texture for the entire map, one draw per visible chunk.
 import * as THREE from 'three';
-import { getMap } from '../shared/maps/index.js';
-const TEX = 256, LAYERS = 19, MAXL = 4;
+import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shared/mapkit.js';
+const TEX = 256, LAYERS = 21, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
   uTex: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 },
   uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) },
-  uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 },
+  uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
 const HEAD = `uniform vec4 uDynP[${MAXL}]; uniform vec3 uDynC[${MAXL}]; uniform vec3 uEye;
 vec3 dyn(vec3 w, vec3 n){ vec3 s=vec3(0.); for(int i=0;i<${MAXL};i++){ vec3 l=uDynP[i].xyz-w; float d=length(l)+.001; float a=max(0.,1.-d/max(uDynP[i].w,.01)); s+=uDynC[i]*a*a*max(0.,dot(l/d,n)*.8+.2);} return s; }`;
@@ -15,12 +15,12 @@ vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float 
 vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
 
 export const worldMat = new THREE.ShaderMaterial({
-  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; ${HEAD}
-  void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=nrm.xyz; vLayer=floor(nrm.w*127.+.5); vU=uv2x/1024.; vE=lit.a; vec3 s=lit.rgb*lit.rgb*2.; vec3 f=fl.xyz*fl.xyz*2.;
+  uniforms: U, vertexShader: `attribute vec2 uv2x; attribute vec4 nrm,lit,fl; uniform vec3 uFlick; uniform vec3 uTint[${Object.keys(TINTS).length + 1}]; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${HEAD}
+  void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=nrm.xyz; vLayer=floor(nrm.w*127.+.5); vU=uv2x/1024.; vT=uTint[int(fl.w*255.+.5)]; vE=lit.a; vec3 s=lit.rgb*lit.rgb*2.; vec3 f=fl.xyz*fl.xyz*2.;
     if(lit.a>.5){ float g=fl.x+fl.y+fl.z; vL=s*(g>.5?dot(fl.xyz,uFlick):1.)*1.3; } else vL=s+vec3(1.,.93,.8)*dot(f,uFlick)+dyn(vW,nrm.xyz);
     gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; ${FRAG}
-  void main(){ vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
+  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${FRAG}
+  void main(){ vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb*vT; float g=texture(uTex,vec3(vU*7.37,20.)).r; a*=.68+1.45*g; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
   #include <colorspace_fragment>
   }`,
 });
@@ -59,7 +59,7 @@ export class LevelView {
       G.setIndex(new THREE.BufferAttribute(c.vn < 65536 ? new Uint16Array(index.subarray(c.i, c.i + c.in)) : index.slice(c.i, c.i + c.in), 1));
       const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = c.v; i < c.v + c.vn; i++) for (let k = 0; k < 3; k++) { const v = pos[i * 4 + k]; if (v < a[k]) a[k] = v; if (v > b[k]) b[k] = v; }
       G.boundingBox = new THREE.Box3(new THREE.Vector3(...a), new THREE.Vector3(...b)); G.boundingSphere = G.boundingBox.getBoundingSphere(new THREE.Sphere());
-      const m = new THREE.Mesh(G, worldMat); m.scale.setScalar(1 / 256); m.updateMatrix(); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.userData.c = G.boundingSphere.center.clone().multiplyScalar(1 / 256); m.userData.r = G.boundingSphere.radius / 256; g.add(m);
+      const m = new THREE.Mesh(G, worldMat); m.scale.setScalar(1 / 256); m.updateMatrix(); m.updateMatrixWorld(); m.matrixAutoUpdate = false; m.userData.c = G.boundingSphere.center.clone().multiplyScalar(1 / 256); m.userData.r = G.boundingSphere.radius / 256; m.userData.near = !!c.near; g.add(m);
     }
     for (const w of map.water) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w[2] - w[0], w[3] - w[1]).rotateX(-Math.PI / 2), waterMat); m.position.set((w[0] + w[2]) / 2, w[4], (w[1] + w[3]) / 2); m.userData = { c: m.position.clone(), r: 30 }; g.add(m); }
     this.meta = map.meta; this.scene.add(g); U.uFog.value.setRGB(...map.meta.fog); U.uAmb.value.setRGB(...map.meta.ambient); this.scene.background = U.uFog.value;
@@ -68,7 +68,7 @@ export class LevelView {
   /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */
   update(dt, eye, q, flash) {
     if (!this.group) return; this.t += dt; const far = (this.meta.far || 40) * (0.65 + 0.35 * q); U.uFogD.value = 1.75 / far; U.uTime.value = this.t;
-    for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < far;
+    for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < (m.userData.near ? 7 + 6 * q : far); // clutter is only drawn close by
     for (let g = 0; g < 3; g++) {
       const t = this.t * (1 + g * 0.13) + g * 37; let v = 1;
       if (flash === 1) v = 0.72 + 0.2 * Math.sin(t * 0.8) + 0.08 * Math.sin(t * 1.7);            // slow swell, never a flash
