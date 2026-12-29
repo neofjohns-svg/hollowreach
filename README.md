@@ -2,7 +2,7 @@
 
 A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your legs. It runs in the headset's browser from a URL.
 
-2 to 10 *wicklings* carry their light in their chest. One of them, picked at random, becomes *the Hush* and hunts by it. Relight the relays, bring ember cells to a gate, and get out when a gate opens.
+2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. Relight the relays, bring ember cells to a gate, and get out when a gate opens.
 
 ## Play it on a headset
 

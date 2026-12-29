@@ -1,6 +1,6 @@
 // Procedural, tileable 256x256 textures packed into one array texture (single world material).
 import { rng } from '../shared/math.js';
-export const TEX = 256, LAYERS = 21;
+export const TEX = 256, LAYERS = 22;
 const smooth = (t) => t * t * (3 - 2 * t);
 function noise(seed, per) { const r = rng(seed), g = Array.from({ length: per * per }, r); return (x, y) => { x = (x * per) % per; y = (y * per) % per; const X = Math.floor(x), Y = Math.floor(y), a = smooth(x - X), b = smooth(y - Y), X1 = (X + 1) % per, Y1 = (Y + 1) % per; return (g[Y * per + X] * (1 - a) + g[Y * per + X1] * a) * (1 - b) + (g[Y1 * per + X] * (1 - a) + g[Y1 * per + X1] * a) * b; }; }
 const fbm = (seed, base = 4, oct = 4) => { const n = Array.from({ length: oct }, (_, i) => noise(seed + i * 71, base << i)); return (x, y) => { let s = 0, a = 0.5, t = 0; for (const f of n) { s += f(x, y) * a; t += a; a *= 0.55; } return s / t; }; };
@@ -31,6 +31,16 @@ export function makeTextures() {
     (x, y) => mul((x * 4 + y * 4) % 1 < 0.5 ? [0.72, 0.55, 0.1] : [0.13, 0.12, 0.12], 0.6 + 0.6 * A(x, y)),                                                                                  // hazard
     (x, y) => mul([0.9, 0.89, 0.86], 0.78 + 0.2 * B(x, y) + 0.1 * S(x, y) - 0.25 * clamp((D(x, y) - 0.62) * 5)),                                                                                  // paint
     (x, y) => { const v = 0.5 + (S(x, y) - 0.5) * 0.42 + (C(x, y) - 0.5) * 0.42; return [v, v, v]; },                                      // fine grain laid over everything up close
+    (() => { // red: fur, painted stroke by stroke, all running down. green: distance to the nearest crack, for fur that glows from within.
+      const r = rng(301), P = new Float32Array(TEX * TEX).fill(0.4), w = (v) => ((v % TEX) + TEX) % TEX;
+      for (const [n, len, wide, lo, hi, a] of [[420, 46, 9, 0.24, 0.6, 0.7], [1100, 34, 4.5, 0.18, 0.78, 0.65], [2300, 24, 2.4, 0.12, 1, 0.6]]) for (let k = 0; k < n; k++) {
+        const x0 = r() * TEX, y0 = r() * TEX, l = len * (0.6 + 0.8 * r()), lean = (r() - 0.5) * 0.42, bend = (r() - 0.5) * 0.35, v = lo + (hi - lo) * r() ** 1.4, half = wide * (0.6 + 0.6 * r()) / 2;
+        for (let t = 0; t < l; t++) { const u = t / l, c = x0 + t * lean + bend * t * u, h = half * Math.min(1, 6 * u) * (1 - 0.75 * u * u); for (let q = Math.floor(c - h - 1); q <= c + h + 1; q++) { const e = clamp(h + 0.5 - Math.abs(q - c)) * a; if (e > 0) { const o = w(Math.floor(y0 + t)) * TEX + w(q); P[o] += (v - P[o]) * e; } } }
+      }
+      const N = 9, pt = Array.from({ length: N * N }, () => [r(), r()]); return (x, y) => {
+        const X = x + (B(x, y) - 0.5) * 0.09, Y = y + (B(y, x) - 0.5) * 0.09, cx = Math.floor(X * N), cy = Math.floor(Y * N); let a = 9, b = 9; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const [px, py] = pt[(((cy + j) % N + N) % N) * N + (((cx + i) % N) + N) % N], d = Math.hypot(cx + i + px - X * N, cy + j + py - Y * N); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+        return [P[Math.floor(y * TEX) * TEX + Math.floor(x * TEX)], clamp(b - a), 0]; };
+    })(),
   ];
   const out = new Uint8Array(TEX * TEX * 3 * LAYERS); let o = 0;
   for (const f of L) for (let y = 0; y < TEX; y++) for (let x = 0; x < TEX; x++) for (const v of f((x + 0.5) / TEX, (y + 0.5) / TEX)) out[o++] = Math.round(clamp(v) * 255);

@@ -26,17 +26,19 @@ export const HATS = {
   mushroom: { name: 'Toadstool', price: 260, level: 3 }, miner: { name: 'Pit Helmet', price: 340, level: 4 }, topper: { name: 'Tall Topper', price: 480, level: 5 },
   sprout: { name: 'Sprout', price: 600, level: 7 }, crown: { name: 'Tin Crown', price: 1000, level: 10 },
 };
+/** Fur. fx: 'veins' = near-black fur split by glowing cracks of colour c. Ids are stored in profiles, so they never change. */
 export const BODIES = {
-  moss: { name: 'Moss', price: 0, level: 1, c: [0.3, 0.42, 0.25] }, clay: { name: 'Clay', price: 0, level: 1, c: [0.55, 0.32, 0.22] }, slate: { name: 'Slate', price: 0, level: 1, c: [0.3, 0.36, 0.45] },
-  plum: { name: 'Plum', price: 100, level: 1, c: [0.42, 0.2, 0.42] }, sand: { name: 'Sand', price: 100, level: 2, c: [0.72, 0.6, 0.4] }, teal: { name: 'Teal', price: 200, level: 3, c: [0.12, 0.5, 0.48] },
-  brick: { name: 'Brick', price: 200, level: 4, c: [0.6, 0.18, 0.14] }, snow: { name: 'Snow', price: 400, level: 6, c: [0.85, 0.88, 0.92] }, ink: { name: 'Ink', price: 700, level: 8, c: [0.06, 0.06, 0.09] },
+  coal: { name: 'Coal', price: 0, level: 1, c: [0.05, 0.05, 0.056] }, silver: { name: 'Silverback', price: 0, level: 1, c: [0.3, 0.31, 0.33] }, clay: { name: 'Rust', price: 0, level: 1, c: [0.36, 0.12, 0.05] }, moss: { name: 'Moss', price: 0, level: 1, c: [0.13, 0.22, 0.08] },
+  slate: { name: 'Slate', price: 0, level: 1, c: [0.12, 0.17, 0.26] }, plum: { name: 'Purple', price: 100, level: 1, c: [0.3, 0.05, 0.6] }, sand: { name: 'Sand', price: 100, level: 2, c: [0.55, 0.38, 0.17] }, lime: { name: 'Lime', price: 150, level: 2, c: [0.34, 0.62, 0.07] },
+  teal: { name: 'Teal', price: 200, level: 3, c: [0.03, 0.36, 0.34] }, brick: { name: 'Cherry', price: 200, level: 4, c: [0.52, 0.03, 0.05] }, rose: { name: 'Bubblegum', price: 300, level: 5, c: [0.8, 0.22, 0.45] }, snow: { name: 'Snow', price: 400, level: 6, c: [0.72, 0.76, 0.82] },
+  ink: { name: 'Midnight', price: 700, level: 8, c: [0.02, 0.03, 0.13] }, frost: { name: 'Frostbite', price: 900, level: 8, c: [0.25, 0.75, 1], fx: 'veins' }, toxic: { name: 'Toxic', price: 1100, level: 9, c: [0.35, 1, 0.1], fx: 'veins' }, magma: { name: 'Magma', price: 1300, level: 10, c: [1, 0.3, 0.03], fx: 'veins' },
 };
 export const FLAMES = {
   ember: { name: 'Ember', price: 0, level: 1, c: [1, 0.62, 0.25] }, mint: { name: 'Mint', price: 150, level: 2, c: [0.4, 1, 0.7] }, sky: { name: 'Sky', price: 150, level: 2, c: [0.4, 0.75, 1] },
   rose: { name: 'Rose', price: 300, level: 4, c: [1, 0.4, 0.6] }, violet: { name: 'Violet', price: 450, level: 6, c: [0.7, 0.45, 1] }, moon: { name: 'Moonlight', price: 800, level: 9, c: [0.9, 0.95, 1] },
 };
 export const SHOP = { hat: HATS, body: BODIES, flame: FLAMES };
-export const DEFAULT_LOADOUT = { hat: 'none', body: 'moss', flame: 'ember' };
+export const DEFAULT_LOADOUT = { hat: 'none', body: 'coal', flame: 'ember' };
 
 // ---- daily challenges: three a day, the same for everybody.
 export const CHALLENGES = [

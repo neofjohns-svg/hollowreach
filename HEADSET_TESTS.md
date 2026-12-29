@@ -3,7 +3,7 @@
 These cannot be verified without a physical Quest. The automated tests cover game logic, networking and an emulated headset. The Docker image has been built and run with 10 simulated players on 0.1 CPU. Deploying to Render itself has not been tested.
 
 **Performance (Quest 2)**
-- [ ] The detailed maps still hold 72 FPS: check the mall concourse and the forest first (up to ~210,000 triangles and ~110 draws per eye)
+- [ ] The detailed maps still hold 72 FPS: check the mall concourse and the forest first (up to ~210,000 triangles and ~110 draws a frame for both eyes together, ~300,000 with ten gorillas in view)
 - [ ] Holds 72 FPS in all four maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
 - [ ] Voice with several people talking does not cost frames
@@ -24,6 +24,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The kill reads well up close: splitting neck, hanging spine, spurts, pools and handprints, without dropping frames
 - [ ] Being held is frightening, not nauseating
 
+- [ ] The gorilla looks right up close: fur, face, chest name, blinking, and the mouth moving with voice; your own arms feel the right thickness
 - [ ] The lobby mirror has proper depth in both eyes and follows your head and hands without lag
 
 **Comfort**
