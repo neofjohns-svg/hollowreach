@@ -7,6 +7,8 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Horror mode footsteps: the ones that copy your own hands feel in time with you, and stop two steps late
+- [ ] Kills, as the Hush: the small red light makes it clear which part the free hand will take; pulling an arm, the waist and the head all feel right, and twisting the head is comfortable on the wrist and never happens by accident
+- [ ] Kills, as the runner: being held, losing an arm and being torn in half are frightening but not sickening; 72 FPS holds while it happens
 - [ ] Flashlight: A is easy to reach while running and never pressed by accident; dim but useful in a blackout; turning your head quickly with it on is comfortable
 - [ ] Horror mode on the laboratory, mines, shopping centre and forest: 72 FPS holds, the fog suits each map, relays and exits can still be found
 - [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (eleven kinds of footsteps, then crawling overhead, scratching, knocking, a slam, dragging, a music box, a phone, groaning, static, whispers, and each map's own)

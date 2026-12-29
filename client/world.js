@@ -64,7 +64,8 @@ export const dynMat = new THREE.ShaderMaterial({
   }`,
 });
 /** Gorillas: one skin over a skeleton. Each gorilla has a row in uBones: ten 3x4 matrices, then its colours. col.a: 0 plain, 1 fur or skin, up to 2 inside of the mouth, 4 wet, 6 glowing.
- *  bi.w is the distance to the edge of bare skin, nrm.w how open the spot is. Parts: 0 whole, 1 head only, 2 all but the head; OWN draws arms only. What is left out shrinks to a point inside, which closes the hole. */
+ *  bi.w is the distance to the edge of bare skin, nrm.w how open the spot is. vF.w says what is missing, in bits: 1 the head, 2 the right arm, 4 the left, 8 the chest, 16 everything below the waist. OWN draws arms only. What is left out shrinks to a point inside, which closes the hole.
+ *  x = texel 47: neck drawn thin, neck split, 1 while an arm or the waist is being pulled; then texel 44 holds: waist drawn thin, waist split, right shoulder split, left. Bone 10 is where the hips have been dragged to. */
 export const apeMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${HEAD}${MIRV}
   vec4 R0,R1,R2; int row; vec4 tex(int x){ return texelFetch(uBones,ivec2(x,row),0); } void add(float b,float w){ if(w<=0.) return; int x=int(b+.5)*3; R0+=w*tex(x); R1+=w*tex(x+1); R2+=w*tex(x+2); }
@@ -82,7 +83,15 @@ export const apeMat = new THREE.ShaderMaterial({
     #ifdef OWN
     if(wa<.3){ w.xyz=at(p.x>0.?4:7,vec3(p.x>0.?SH.x:-SH.x,SH.yz)); }
 #endif
-    raw=x.y*smoothstep(.45,1.,4.*wh*(1.-wh))*.62; if(vF.w>1.5){ if(wh>=.5){ w.xyz=at(0,vec3(0.,-.115,.05)); raw=1.; } } else if(vF.w>.5){ if(wh<.5){ w.xyz=at(1,vec3(0.,-.1,.05)); raw=1.; } }
+    raw=x.y*smoothstep(.45,1.,4.*wh*(1.-wh))*.62; 
+#ifndef HUSH
+    bool tag=col.a*255.<.5||col.a*255.>5.; // the plate round its neck stays with the chest
+    if(x.z>.5){ vec4 y=tex(44); float k=tag?0.:(1.-wh-wa)*(1.-smoothstep(-.365,-.262,p.y)); if(k>0.){ w.xyz=mix(w.xyz,at(10,p),k); w.xyz=mix(w.xyz,mix(at(0,vec3(0.,p.y,.04)),at(10,vec3(0.,p.y,.04)),k),y.x*4.*k*(1.-k)); raw=max(raw,y.y*smoothstep(.35,1.,4.*k*(1.-k))); } raw=max(raw,(p.x>0.?y.z:y.w)*smoothstep(.3,1.,4.*wa*(1.-wa))); }
+    int ms=int(vF.w+.5); if(ms>0){ int rg=wa>=.5?(p.x>0.?2:4):wh>=.5?1:tag||p.y>-.285?8:16; if((ms&rg)!=0){ raw=1.; float s=p.x>0.?1.:-1.;
+      if((ms&8)==0) w.xyz=rg==1?at(0,vec3(0.,-.115,.05)):rg==16?at(0,vec3(0.,-.262,.04)):at(0,vec3(s*.16,-.178,.005));
+      else if((ms&16)==0) w.xyz=at(0,vec3(0.,-.31,.04)); else if((ms&1)==0) w.xyz=at(1,vec3(0.,-.1,.05)); else if((ms&2)==0) w.xyz=at(4,vec3(.215,-.205,.005)); else w.xyz=at(7,vec3(-.215,-.205,.005)); } }
+#endif
+   
     w=modelMatrix*w; vW=w.xyz; vN=normalize(mat3(modelMatrix)*n); vP=p; vQ=nrm.xyz; vC=col.rgb*col.rgb; 
 #ifdef HUSH
     raw=clamp(.5+.62*sin(p.x*31.+2.1*sin(p.y*23.+1.)+p.z*9.)*sin(p.z*27.+1.7*sin(p.x*19.)+p.y*13.),0.,1.); // blotches
@@ -107,7 +116,11 @@ export const apeMat = new THREE.ShaderMaterial({
 /** The Hush: the same skinning, its own surface. Hide stretched over bone, relief from the texture, wet in places, embers in the sockets and something still alight behind its ribs. */
 export const hushMat = new THREE.ShaderMaterial({
   defines: { HUSH: 1 }, uniforms: U, vertexShader: apeMat.vertexShader, fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${FRAG}${MIRF}
-  void main(){ glass(); float k=vS.z; if(k>5.){ float q=max(dot(normalize(vN),normalize(uEye-vW)),0.); gl_FragColor=finish(vF.rgb*(.5+3.2*q*q*q)+vec3(.9,.5,.2)*vF.r*q*q*q*q*q*q,vW); } else {
+  void main(){ glass();
+#ifdef OWN
+    if(length(vW-uEye)<.34+.3*fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)) discard; // its own arms, sweeping past its eyes, thin out instead of being cut open
+#endif
+    float k=vS.z; if(k>5.){ float q=max(dot(normalize(vN),normalize(uEye-vW)),0.); gl_FragColor=finish(vF.rgb*(.5+3.2*q*q*q)+vec3(.9,.5,.2)*vF.r*q*q*q*q*q*q,vW); } else {
       vec3 n=normalize(vN),v=normalize(uEye-vW),b=abs(vQ)+.08*sin(vP.yzx*vec3(151.,117.,133.)+vP.zxy*71.),P=vP*4.6,X=dFdx(P),Y=dFdy(P); vec2 u=P.xy,ux=X.xy,uy=Y.xy; if(b.y*.9>max(b.x,b.z)){ u=P.xz+.71; ux=X.xz; uy=Y.xz; } else if(b.x>b.z){ u=P.zy+.37; ux=X.zy; uy=Y.zy; }
       vec4 Z=textureGrad(uTex,vec3(u,27.),ux,uy); vec3 T=vec3(Z.r,Z.a,vS.w),c,hot=vec3(0.); float ao=vS.y*vS.y,wet; // relief, veins or cracks, blotches
       if(k>2.5){ wet=k>3.5?1.:.22; c=vC*(k>3.5?1.:.4+T.r); }

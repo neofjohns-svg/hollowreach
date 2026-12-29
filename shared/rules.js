@@ -6,7 +6,7 @@ export const RULES = {
   countdown: 8, headStart: 14, roundTime: 480, results: 14, graceDisconnect: 30,
   relayTime: 5, relayReach: 0.42, cellReach: 0.55, deliverReach: 1.9, extractReach: 1.9, extractTime: 2,
   // the Hush: grab with one hand, take the head off with the other
-  grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
+  grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, snapTwist: 1.3, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
 };
 /** Role movement profile. The monster is twice the size, with twice the reach. `pace` caps how fast those arms can carry it, so that a runner still has a chance. */
@@ -60,3 +60,18 @@ export const randomName = (r = Math.random) => ADJ[Math.floor(r() * ADJ.length)]
 
 /** Where a held player's head is, given the hand that has them by the neck. */
 export const heldHead = (hand) => ({ x: hand.x, y: hand.y + 0.2, z: hand.z });
+/** What the Hush's other hand can take hold of, and how far each has to be pulled before it gives. A twisted head is a broken neck instead. */
+export const PULL = { head: RULES.ripPull, armL: 0.7, armR: 0.7, half: 0.85 };
+/** How close a part is to coming off, 0..1: how far it has been dragged, with the hands well apart. */
+export const strained = (part, pull, spread) => Math.max(0, Math.min(1, pull / PULL[part], spread / RULES.ripSpread));
+/** The part of a held body a hand at `at` would close on, or null if none is in reach. hands: [left, right]; gone: bit 0 the left arm is off, bit 1 the right. */
+export function gripPart(head, hands, yaw, at, gone = 0) {
+  const d = (x, y, z) => Math.hypot(at.x - x, at.y - y, at.z - z), c = Math.cos(yaw), s = Math.sin(yaw); let best = 'head', bd = d(head.x, head.y + 0.08, head.z), h = d(head.x, head.y - 0.5, head.z); if (h < bd) { best = 'half'; bd = h; }
+  for (const i of [0, 1]) { // the nearest point of the arm, from just past the shoulder to the hand
+    if (gone & (1 << i)) continue; const k = i ? 0.19 : -0.19, S = { x: head.x + c * k, y: head.y - 0.19, z: head.z - s * k }, H = hands[i].p, v = { x: H.x - S.x, y: H.y - S.y, z: H.z - S.z }, l = v.x * v.x + v.y * v.y + v.z * v.z || 1e-6, t = Math.max(0.25, Math.min(1, ((at.x - S.x) * v.x + (at.y - S.y) * v.y + (at.z - S.z) * v.z) / l)); h = d(S.x + v.x * t, S.y + v.y * t, S.z + v.z * t); if (h < bd) { best = i ? 'armR' : 'armL'; bd = h; }
+  } return bd < RULES.grabRadius ? best : null;
+}
+/** How one hand is turned as seen from the other: q = conj(a) * b. */
+export const wring = (a, b) => ({ x: a.w * b.x - a.x * b.w - a.y * b.z + a.z * b.y, y: a.w * b.y + a.x * b.z - a.y * b.w - a.z * b.x, z: a.w * b.z - a.x * b.y + a.y * b.x - a.z * b.w, w: a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z });
+/** Angle between two rotations. */
+export const twistOf = (a, b) => 2 * Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)));

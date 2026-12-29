@@ -45,7 +45,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | Hands | Push off anything solid to move. There is no walking stick |
 | Right stick | Turn (snap 30/45/60, smooth or off) |
 | X / Y | Menu / mute your microphone |
-| Side grips | The Hush: grab someone, grip their head with the other hand, pull |
+| Side grips | The Hush: grab someone. The other hand pulls off the head or an arm, tears them in half at the waist, or twists the head to snap the neck |
 | Trigger | Choose in menus |
 | A | Runners: flashlight on and off. The Hush: rush. Spectators: next player |
 
