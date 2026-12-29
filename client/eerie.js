@@ -2,11 +2,11 @@
 // None of it touches the game: nothing here can hurt, block or mislead about where the Hush is. Horror set to Mild turns it all off; Flickering lights set to Off keeps the power on.
 // The one exception is the fog, which closes in on every runner during a power cut, whatever their settings: it is slow, and it keeps those whose lights stay on from seeing further than the rest.
 import { settings } from './settings.js'; import { MASK_RUNNER } from '../shared/collision.js';
-const frac = (x) => x - Math.floor(x), hash = (k) => frac(Math.sin(k * 91.7 + 3.1) * 43758.5453), EVERY = 45, clamp = (v) => Math.max(0, Math.min(1, v));
+const frac = (x) => x - Math.floor(x), hash = (k) => frac(Math.sin(k * 91.7 + 3.1) * 43758.5453), EVERY = 25, clamp = (v) => Math.max(0, Math.min(1, v));
 /** How much noise the Hush makes, 0.06..1. In horror mode it can creep: slow is nearly silent, running gives it away. */
 export const loudness = (was, v, dt, creeps) => { const want = creeps ? Math.max(0.06, clamp((Math.hypot(v.x, v.y, v.z) - 1.8) / 3)) : 1; return creeps && was !== undefined ? was + (want - was) * Math.min(1, dt * (want > was ? 6 : 2)) : want; };
 /** Is the power out at this moment (server time, ms)? Worked out from the clock alone, so it goes for everybody at once. Gives { t, len } in seconds, or null. */
-export const powerCut = (now) => { const s = now / 1000, k = Math.floor(s / EVERY), r = hash(k), len = 17 + 6 * hash(k + 0.5), t = s - k * EVERY - (4 + r * (EVERY - 9 - len)); return t >= 0 && t < len ? { t, len } : null; };
+export const powerCut = (now) => { const s = now / 1000, k = Math.floor(s / EVERY), r = hash(k), len = 17 + 2 * hash(k + 0.5), t = s - k * EVERY - (2 + r); return t >= 0 && t < len ? { t, len } : null; };
 /** How far into a power cut the fog has closed in, 0..1. Rolls in over three seconds and lifts over four. */
 export const closing = (now) => { const c = powerCut(now); if (!c) return 0; const k = Math.min(clamp(c.t / 3), clamp((c.len - c.t) / 4)); return k * k * (3 - 2 * k); };
 /** How much light the mains give, 0..1. flash 0: always all of it. 1: sinks and swells, never a flash. 2: stutters out and back. */

@@ -8,7 +8,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
 - [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (steps, running past, crawling overhead, scratching, knocking, a slam, a giggle, sobbing, dragging, a music box, a phone, groaning, static, whispers)
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance
-- [ ] Backrooms horror mode in a blackout (17 to 23 s, four or so in three minutes, runners see 7.5 m): very dark but not blind; you can still find your way by lantern; the figure, footsteps and whispers unnerve without being mistaken for the Hush; Horror Mild and Flickering lights Off both calm it down
+- [ ] Backrooms horror mode in a blackout (17 to 19 s, one every 25 s, runners see 7.5 m): very dark but not blind; you can still find your way by lantern; the figure, footsteps and whispers unnerve without being mistaken for the Hush; Horror Mild and Flickering lights Off both calm it down
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
 - [ ] Voice with several people talking does not cost frames
 
