@@ -1,6 +1,6 @@
 // One lobby: membership, round state machine, objectives, grabs and kills, voice routing. 30 Hz.
 import { randomInt } from 'node:crypto';
-import { RULES as R, PULL, relaysNeeded, cellsNeeded, heldHead, wring, twistOf, revealed } from '../shared/rules.js';
+import { RULES as R, PULL, GONE, bleedOut, relaysNeeded, cellsNeeded, heldHead, wring, twistOf, revealed } from '../shared/rules.js';
 import { MAP_IDS, HORROR_MAPS, getMap } from '../shared/maps/index.js';
 import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, F_LIGHT, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
@@ -10,7 +10,6 @@ import { Dummies } from './dummies.js';
 const pick = (a) => a[randomInt(a.length)];
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const cleanVel = (v) => { const o = { x: +v?.x || 0, y: +v?.y || 0, z: +v?.z || 0 }, l = Math.hypot(o.x, o.y, o.z); if (!Number.isFinite(l)) return { x: 0, y: 0, z: 0 }; const k = l > 6 ? 6 / l : 1; return { x: o.x * k, y: o.y * k, z: o.z * k }; };
-const ARM = { armL: 1, armR: 2 }; // which bit of `gone` each arm is
 const CLIENT_FLAGS = F_LTOUCH | F_RTOUCH | F_GROUND;
 
 const modeOf = (d) => (d.mode === 'horror' && HORROR_MAPS.includes(d.map) ? 'horror' : '');
@@ -92,7 +91,7 @@ export class Room {
         if (!MAP_IDS.includes(d.map)) break; const beast = d.role === 'monster';
         this.phase = 'explore'; this.mode = modeOf(d); this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
       case 'grab': this.tryGrab(m, d); break;
-      case 'grip': { const o = m.holding, k = o?.held.hand; if (!o || !m.body) return; o.held.part = Object.hasOwn(PULL, d.part) && !(o.gone & ARM[d.part]) ? d.part : undefined; o.held.q0 = wring(m.body.hands[k].q, m.body.hands[1 - k].q); this.emit({ e: 'grip', slot: o.slot, by: m.slot, part: o.held.part }); break; }
+      case 'grip': { const o = m.holding, k = o?.held.hand; if (!o || !m.body) return; o.held.part = Object.hasOwn(PULL, d.part) && !(o.gone & GONE[d.part]) ? d.part : undefined; o.held.q0 = wring(m.body.hands[k].q, m.body.hands[1 - k].q); this.emit({ e: 'grip', slot: o.slot, by: m.slot, part: o.held.part }); break; }
       case 'rip': this.tryRip(m, d.how); break;
       case 'drop': if (m.holding) this._letGo(m, d.vel); break;
       case 'toss': if (m.role === 'monster') this.emit({ e: 'toss', by: m.slot, hand: d.hand === 0 || d.hand === 1 ? d.hand : undefined, vel: cleanVel(d.vel) }); break;
@@ -216,15 +215,15 @@ export class Room {
     for (const q of body.hands) if (!(dist(q.p, p) < 1.7)) return; o.body = { head: { p: h, q: body.head.q }, hands: body.hands.map(mv) }; o.flags = 0; o.hist.push({ t: this.now, body: o.body }); while (this.now - o.hist[0].t > 700) o.hist.shift();
   }
   _tickHold(now) { const m = this.monster, o = m?.holding; if (!o) return; if (o.body) this._carry(o, o.body); if (now - o.held.at > R.holdMax * 1000) this._letGo(m); }
-  /** The other hand has done its work: the head, an arm or everything below the waist pulled away, or the neck wrung. An arm does not kill at once: they bleed out in a minute, wherever they have got to by then. */
+  /** The other hand has done its work: the head pulled off or the neck wrung, and they are dead; an arm or everything below the waist, and they bleed, wherever they get to with what they have left. */
   tryRip(m, how) {
     const now = this.now, o = m.holding; if (!o || !m.body || !this.hunting) return; const [a, b] = m.body.hands, k = o.held.hand, part = o.held.part, snap = how === 'snap'; if (!snap && !Object.hasOwn(PULL, how)) how = 'head';
     if (now - o.held.at < R.holdMin * 1000 || (snap ? part !== 'head' || twistOf(wring(m.body.hands[k].q, m.body.hands[1 - k].q), o.held.q0) < R.snapTwist * 0.75 || dist(a.p, b.p) > 2 : dist(a.p, b.p) < R.ripSpread * 0.8 || (how !== 'head' && how !== part))) { this.srv.stats.ripRejected++; return; }
-    if (ARM[how]) { o.gone |= ARM[how]; o.bleedAt = o.gone === 3 ? Math.min(o.bleedAt, now + R.bleedBoth * 1000) : now + R.bleedFor * 1000; o.held.at = now; o.held.part = undefined; this.emit({ e: 'limb', bleed: o.bleedAt, slot: o.slot, by: m.slot, hand: 1 - k, arm: how === 'armR' ? 1 : 0, pos: o.body.head.p, look: this.lookOf(o) }); this.sync(); return; } // a fresh grip, to take the other one or finish it
+    if (GONE[how]) { o.gone |= GONE[how]; o.bleedAt = bleedOut(now, o.bleedAt); o.held.at = now; o.held.part = undefined; this.emit({ e: 'limb', bleed: o.bleedAt, slot: o.slot, by: m.slot, hand: 1 - k, part: how, pos: o.body.head.p, look: this.lookOf(o) }); this.sync(); return; } // a fresh grip, to take the next one or finish it
     this._slay(m, o, how, k);
   }
   lookOf(o) { return this.members.has(o.slot) ? o.profile.loadout : o.look; }
-  /** Those who are short of an arm have only so long. */
+  /** Those who are short of something have only so long. */
   _tickBleed(now) { for (const o of [...this.all, ...(this.dummies ? this.dummies.m.values() : [])]) if (o.bleedAt && now >= o.bleedAt && o.role === 'runner' && o.alive) this._slay(this.monster, o, 'bled', o.held?.hand ?? 0); }
   _slay(m, o, how, k) {
     const now = this.now, pos = o.body?.head.p || o.v?.pos || o.pos, gone = o.gone; if (m?.holding === o) { m.holding = null; m.grabAt = now; } o.held = null; if (m?.g.tags !== undefined) m.g.tags++; this.ripUntil = now + R.ripPause * 1000 * (this.srv.fast ? 0.2 : 1);

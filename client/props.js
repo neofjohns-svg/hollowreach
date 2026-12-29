@@ -3,8 +3,8 @@ import * as THREE from 'three'; import { MASK_RUNNER } from '../shared/collision
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), V3 = (p) => new THREE.Vector3(p.x, p.y, p.z), ONE = new THREE.Vector3(), R = (a, b) => a + Math.random() * (b - a), KEEP = { splat: 150, run: 64, pool: 12, print: 64, mprint: 44 }, LAST = 75, MX = new THREE.Matrix4();
 export const RED = [0.42, 0.005, 0.01], DEEP = [0.2, 0.001, 0.004];
 /** Where each piece is open, in its own space: [place, way out, how hard it bleeds]. */
-const v = (...a) => new THREE.Vector3(...a), SHOULDER = [-1, 1].map((k) => [v(k * 0.18, 0.09, -0.04), v(k, -0.35, 0).normalize(), 0.75]), WOUNDS = { body: [[v(0, 0.19, 0), v(0, 1, 0), 1]], corpse: [], upper: [[v(0, -0.02, -0.02), v(0, -1, 0), 1.25]], lower: [[v(0, -0.02, -0.02), v(0, 1, 0), 0.7]], arm: [[v(0, 0.36, 0), v(0, 1, 0), 0.6]] };
-const wounds = (p) => { const l = [...WOUNDS[p.kind]]; for (const i of [0, 1]) if ((p.gone || 0) & (1 << i)) l.push(SHOULDER[i]); return l; }, SIZE = { head: 0.15, arm: 0.075, lower: 0.13 };
+const v = (...a) => new THREE.Vector3(...a), BELLY = [v(0, -0.02, -0.02), v(0, -1, 0), 1.25], SHOULDER = [-1, 1].map((k) => [v(k * 0.18, 0.09, -0.04), v(k, -0.35, 0).normalize(), 0.75]), WOUNDS = { body: [[v(0, 0.19, 0), v(0, 1, 0), 1]], corpse: [], lower: [[v(0, -0.02, -0.02), v(0, 1, 0), 0.7]], arm: [[v(0, 0.36, 0), v(0, 1, 0), 0.6]] };
+const wounds = (p) => { const l = [...WOUNDS[p.kind]]; if (p.gone & 4) l.push(BELLY); for (const i of [0, 1]) if ((p.gone || 0) & (1 << i)) l.push(SHOULDER[i]); return l; }, SIZE = { head: 0.15, arm: 0.075, lower: 0.13 };
 export class Props {
   constructor(drops) { this.list = []; this.gibs = []; this.marks = []; this.drops = drops; this.sound = () => {}; }
   clear() { this.list.length = this.gibs.length = this.marks.length = 0; }
@@ -45,7 +45,7 @@ export class Props {
     }
     for (const m of this.marks) m.age += dt; this.gibs = this.gibs.filter((g) => g.age < 45 && g.p.y > -60); this.marks = this.marks.filter((m) => m.age < LAST);
   }
-  /** kind: see Avatars.piece. more: gone (arms missing), arm (which one this is), snapped, yaw. */
+  /** kind: see Avatars.piece. more: gone (what is missing), arm (which one this is), snapped, yaw. */
   add(kind, pos, look, hold = null, torn = false, more = {}) { this.list.push({ kind, look, hold, torn, hang: hold ? 1 : 0, ...more, pos: V3(pos), q: new THREE.Quaternion().setFromAxisAngle(Y, more.yaw || 0), vel: new THREE.Vector3(), axis: new THREE.Vector3(R(-0.5, 0.5), R(0, 0.3), R(-0.5, 0.5)).normalize(), spin: kind === 'head' ? 0 : 2.2, age: 0, r: SIZE[kind] || 0.17, lean: new THREE.Vector3(), was: V3(pos) }); if (this.list.length > 16) this.list.shift(); return this.list.at(-1); }
   /** hand: 0 or 1, or undefined for both. */
   toss(by, vel, hand) { for (const p of this.list) if (p.hold?.slot === by && (hand === undefined || p.hold.hand === hand)) { p.hold = null; p.vel.copy(vel); p.spin = 3 + p.vel.length() * 2; } }
@@ -56,8 +56,8 @@ export class Props {
       p.age += dt; if (p.hold) { // hanging from a hand: what is under the neck swings behind the movement
         const h = hand(p.hold.slot, p.hold.hand); if (h && p.kind !== 'head') { this.dangle(p, h, dt); continue; } if (h) { p.pos.copy(h.p).add(new THREE.Vector3(0, -0.2, -0.12).applyQuaternion(h.q)); p.q.copy(h.q); const v = p.pos.clone().sub(p.was).divideScalar(Math.max(dt, 0.004)); p.was.copy(p.pos); p.lean.lerp(v.multiplyScalar(-0.22).clampLength(0, 0.9), Math.min(1, dt * 7)); const dn = new THREE.Vector3(0, -1, 0).applyQuaternion(h.q).lerp(new THREE.Vector3(0, -1, 0), 0.65).add(p.lean).normalize(); p.sway = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0).applyQuaternion(h.q), dn).multiply(h.q); continue; } p.hold = null; } p.sway = null; if (p.hang > 0) p.hang = Math.max(0, p.hang - dt * 2.5);
       const v = p.vel; v.y -= 9.81 * dt; const d = { x: v.x * dt, y: v.y * dt, z: v.z * dt }, h = world.sphereCast(p.pos, p.r, d), k = h ? Math.max(0, h.t - 0.01) : 1; p.pos.x += d.x * k; p.pos.y += d.y * k; p.pos.z += d.z * k;
-      if (h) { const n = v.x * h.nx + v.y * h.ny + v.z * h.nz, b = p.kind === 'head' ? 1.45 : 1.1; if (p.torn && n < -1.4) { this.sound('squelch', p.pos, 0.7); for (let i = 0; i < 3; i++) this.stain({ x: p.pos.x, y: p.pos.y, z: p.pos.z }, { x: -h.nx * 0.5 + R(-0.2, 0.2), y: -h.ny * 0.5, z: -h.nz * 0.5 + R(-0.2, 0.2) }, world, R(0.08, 0.17)); } v.x -= n * b * h.nx; v.y -= n * b * h.ny; v.z -= n * b * h.nz; v.multiplyScalar(1 - Math.min(1, dt * 3.5)); p.spin *= 1 - Math.min(1, dt * 4); if (Math.abs(n) < 0.35) { v.multiplyScalar(0.8); p.spin *= 0.85; } if (h.ny > 0.6 && (p.kind === 'arm' || p.kind === 'corpse' || p.kind === 'upper')) this.settle(p, dt); }
-      if ((p.kind === 'body' || p.kind === 'upper') && p.age < 3.2 && Math.random() < dt * 7) p.spin += R(-1.6, 1.6) * (1 - p.age / 3.2); // nerves
+      if (h) { const n = v.x * h.nx + v.y * h.ny + v.z * h.nz, b = p.kind === 'head' ? 1.45 : 1.1; if (p.torn && n < -1.4) { this.sound('squelch', p.pos, 0.7); for (let i = 0; i < 3; i++) this.stain({ x: p.pos.x, y: p.pos.y, z: p.pos.z }, { x: -h.nx * 0.5 + R(-0.2, 0.2), y: -h.ny * 0.5, z: -h.nz * 0.5 + R(-0.2, 0.2) }, world, R(0.08, 0.17)); } v.x -= n * b * h.nx; v.y -= n * b * h.ny; v.z -= n * b * h.nz; v.multiplyScalar(1 - Math.min(1, dt * 3.5)); p.spin *= 1 - Math.min(1, dt * 4); if (Math.abs(n) < 0.35) { v.multiplyScalar(0.8); p.spin *= 0.85; } if (h.ny > 0.6 && (p.kind === 'arm' || p.kind === 'corpse')) this.settle(p, dt); }
+      if ((p.kind === 'body' || (p.kind === 'corpse' && p.gone & 4)) && p.age < 3.2 && Math.random() < dt * 7) p.spin += R(-1.6, 1.6) * (1 - p.age / 3.2); // nerves
       if (Math.abs(p.spin) > 0.05) p.q.premultiply(new THREE.Quaternion().setFromAxisAngle(p.kind === 'head' ? p.axis : X, p.spin * dt));
     }
     this.list = this.list.filter((p) => p.age < 45 && p.pos.y > -60);
