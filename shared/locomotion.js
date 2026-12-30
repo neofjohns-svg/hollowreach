@@ -46,7 +46,7 @@ export const DEFAULTS = {
   terminal: 24,
 };
 
-const T = { mv: v3(), a: v3(), b: v3(), c: v3(), d: v3(), n: v3(), n2: v3() };
+const T = { mv: v3(), a: v3(), b: v3(), c: v3(), d: v3(), n: v3(), n2: v3() }, UP = v3(0, 1, 0), STILL = v3(), isBar = (p) => !!p.bar;
 
 export class Locomotor {
   constructor(world, opts = {}) {
@@ -60,8 +60,9 @@ export class Locomotor {
     this.rig = v3(); this.yaw = 0;
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
-    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, rise: 0, carry: false, lost: false })); // lost: there is no such arm any more
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, rise: 0, carry: false, lost: false, load: 0, heavy: null, hold: null, bar: null, loose: 0 })); // lost: there is no such arm any more
     this.grounded = false; this.inWater = 0; this.sinceHand = 9; this.stand = 1; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
+    this.flow = STILL; // how fast whatever we last touched is itself moving: a running belt. Pushes and slides are measured against it
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
     this.resets = 0;
@@ -77,7 +78,7 @@ export class Locomotor {
     this.hist.length = 0;
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i];
-      h.touching = h.was = h.ghost = false;
+      h.touching = h.was = h.ghost = false; h.hold = null;
       if (input) { this._target(i, input, this.head); this._placeHand(i); copy(h.prevLocal, input.hands[i]); } else copy(h.pos, this.head);
     }
     this.ready = !!input;
@@ -88,7 +89,7 @@ export class Locomotor {
   /** World-space controller target for a hand, clamped to arm's reach of `head`. */
   _target(i, input, head) {
     const h = this.hands[i], t = h.target;
-    rotY(input.hands[i], this.yaw, t);
+    rotY(h.heavy || input.hands[i], this.yaw, t);
     t.x += this.rig.x; t.y += this.rig.y; t.z += this.rig.z;
     const d = sub(t, head, T.a), l = len(d), m = this.p.maxArm * this.size;
     if (l > m) { scale(d, m / l); set(t, head.x + d.x, head.y + d.y, head.z + d.z); }
@@ -98,10 +99,15 @@ export class Locomotor {
   /** Move a hand to its target along a line from the head, stopping at geometry. */
   _placeHand(i) {
     const h = this.hands[i], d = sub(h.target, this.head, T.a);
-    const hit = this.world.sphereCast(this.head, this.p.handRadius * this.size, d, this.mask);
+    const hit = this.world.sphereCast(this.head, this.p.handRadius * this.size, d, this.mask, h.loose ? isBar : null);
     copy(h.pos, this.head); madd(h.pos, d, hit ? hit.t : 1);
     return !!hit;
   }
+
+  /** Take hold of a bar at `at`, a point on it: until let go, the hand stays there and the body hangs from it. */
+  grip(i, at) { const h = this.hands[i]; h.hold = v3(h.pos.x, h.pos.y, h.pos.z); h.bar = v3(at.x, at.y, at.z); h.ghost = h.carry = false; }
+  /** Let go again. The hand starts afresh from the arm, and for a moment passes the bar as if it were not there: whoever lets go falls, wherever their hands were. */
+  release(i) { const h = this.hands[i]; if (!h.hold) return; h.hold = h.bar = null; h.loose = 0.5; this._placeHand(i); h.skin = false; h.prim = null; }
 
   /**
    * Turn about the head; keeps flight velocity, turns the release window. A hand the turn swung
@@ -110,14 +116,14 @@ export class Locomotor {
   turn(angle, input) {
     this.yaw += angle;
     this._rigFromHead(input);
-    for (let i = 0; i < 2; i++) { this._target(i, input, this.head); const h = this.hands[i]; h.ghost = this._placeHand(i); h.touching = h.was = false; }
+    for (let i = 0; i < 2; i++) { this._target(i, input, this.head); const h = this.hands[i]; if (h.hold) continue; h.ghost = this._placeHand(i); h.touching = h.was = false; }
     for (const e of this.hist) rotY(e, angle, e);
   }
 
   /** Sweep a hand sphere; on contact slide by the surface's slip. Writes end into out. */
   _handCast(start, move, out, h) {
     const r = this.p.handRadius * this.size;
-    const hit = this.world.sphereCast(start, r, move, this.mask);
+    const skip = h.loose ? isBar : null, hit = this.world.sphereCast(start, r, move, this.mask, skip);
     if (!hit) { out.x = start.x + move.x; out.y = start.y + move.y; out.z = start.z + move.z; return false; }
     const t = hit.t, prim = hit.prim, n = set(h.normal, hit.nx, hit.ny, hit.nz);
     h.prim = prim;
@@ -125,7 +131,7 @@ export class Locomotor {
     const slip = h.slide ? 1 : this.p.slip;
     const rem = copy(T.b, move); scale(rem, 1 - t);
     madd(rem, n, -dot(rem, n)); scale(rem, slip);
-    const h2 = this.world.sphereCast(out, r, rem, this.mask);
+    const h2 = this.world.sphereCast(out, r, rem, this.mask, skip);
     madd(out, rem, h2 ? h2.t : 1);
     return true;
   }
@@ -172,6 +178,7 @@ export class Locomotor {
     dt = clamp(dt, 1e-4, 0.05);
     const wasFree = !this.hands[0].touching && !this.hands[1].touching;
     for (const h of this.hands) { h.was = h.touching; h.touching = false; }
+    for (let i = 0; i < 2; i++) { const h = this.hands[i], q = input.hands[i]; if (!h.carry || !h.load) { h.heavy = null; continue; } h.heavy ??= v3(q.x, q.y, q.z); madd(h.heavy, sub(q, h.heavy, T.a), 1 - Math.exp(-dt * (30 - 22 * h.load))); } // a heavy thing in the hand comes along late
     w.depenetrate(this.head, p.headRadius * s, this.mask);   // e.g. a door closed on us
 
     this._water(dt, input);
@@ -191,23 +198,27 @@ export class Locomotor {
     // 2. hands: how far must the body move so that blocked hands stay on their anchor?
     const lame = this.hands[0].lost !== this.hands[1].lost;
     const mv = set(T.mv, 0, 0, 0); let n = 0, launched = false, touchN = null;
-    if (wasFree) { copy(this.glide, this.vel); copy(this.entry, this.vel); this.fresh = true; }
+    if (wasFree) { copy(this.glide, this.vel); this.glide.x -= this.flow.x; this.glide.z -= this.flow.z; copy(this.entry, this.vel); this.fresh = true; }
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, want);
       if (h.ghost || h.carry || h.lost) continue;
+      if (h.hold) { // hanging on: the hand settles onto the bar, and the body goes wherever that puts it
+        const d = sub(h.bar, h.hold, T.a), l = len(d); madd(h.hold, d, l > 0.9 * dt ? (0.9 * dt) / l : 1); sub(h.hold, t, h.off); copy(h.normal, UP); touchN = h.normal; h.touching = true; n++; mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z; this.flow = STILL; continue;
+      }
+      const belt = h.was && h.prim?.flow; if (belt) { h.pos.x += belt.x * dt; h.pos.z += belt.z * dt; } // planted on something that runs: carried along with it
       const local = rotY(sub(input.hands[i], h.prevLocal, T.a), this.yaw, v3()); // the arm's own motion this frame
       const lifting = dot(local, h.normal) > p.liftSpeed * s * dt;
-      w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
+      if (h.loose) h.loose = Math.max(0, h.loose - dt); else w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
       const m = v3(t.x - h.pos.x, t.y - h.pos.y - 2 * GRAVITY * dt * dt, t.z - h.pos.z);
       const out = v3();
       const hit = this._handCast(h.pos, m, out, h);
       let held = false;
       if (!hit && h.was && !lifting) {   // still within the contact skin?
         const nn = set(T.a, -h.normal.x * p.skin * s, -h.normal.y * p.skin * s, -h.normal.z * p.skin * s);
-        const k = w.sphereCast(t, p.handRadius * s, nn, this.mask);
+        const k = w.sphereCast(t, p.handRadius * s, nn, this.mask, h.loose ? isBar : null);
         if (k) { held = true; h.skin = true; h.prim = k.prim; set(h.normal, k.nx, k.ny, k.nz); }
       } else h.skin = false;
-      if (!hit && !h.was && !lifting && len(m) < 0.8 * dt) { // a slow hand laid on a surface takes hold; a fast brush does not
+      if (!hit && !h.was && !lifting && !h.loose && len(m) < 0.8 * dt) { // a slow hand laid on a surface takes hold; a fast brush does not
         const k = this._near(t, p.handRadius * s, 0.01 * s);
         if (k) { held = h.skin = true; copy(out, t); h.prim = k; set(h.normal, primNormal.x, primNormal.y, primNormal.z); }
       }
@@ -223,7 +234,7 @@ export class Locomotor {
         const leave = dot(this.vel, h.normal), push = dot(h.off, h.normal);
         h.push = h.was ? h.push + push : 0;
         if (!hold && h.push > (h.normal.y > 0.6 ? p.launchPush : p.launchPushWall) * s && leave > p.launchSpeed && dot(h.off, this.vel) < 0.75 * dot(this.vel, this.vel) * dt) { launched = true; continue; }
-        touchN = h.normal; h.touching = true; n++;
+        touchN = h.normal; h.touching = true; n++; this.flow = h.prim?.flow || STILL;
         mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z;
         if (!h.was) {
           h.speed = len(m) / dt;
@@ -233,7 +244,7 @@ export class Locomotor {
     }
     if (n === 2) scale(mv, 0.5);
     const ml = len(mv), mm = (this.pace ? this.pace * this.boost : p.maxPush * s) * dt; if (lame && touchN?.y > 0.6) { const v = Math.hypot(mv.x, mv.z), top = p.lamePace * s * dt; if (v > top) { mv.x *= top / v; mv.z *= top / v; } } if (ml > mm) scale(mv, mm / ml);
-    if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { this.fresh = false; this.hist.length = 0; this.hist.push({ x: 0, y: 0, z: 0, dt: 0.006 }); } } // measure this push, not the flight before it
+    if (n) { set(this.vel, 0, 0, 0); if (this.fresh) { this.fresh = false; this.hist.length = 0; this.hist.push({ x: this.flow.x, y: 0, z: this.flow.z, dt: 0.006 }); } } // measure this push, not the flight before it
     else if (!wasFree) madd(mv, this.vel, dt); // just let go: keep moving this very frame
     this.sinceHand = n ? 0 : this.sinceHand + dt;
 
@@ -259,9 +270,10 @@ export class Locomotor {
         lift = Math.min(comp - cancel, 3.2 * s * dt);
         if (wasFree && fallSpeed > 1.2) this.events.push({ type: 'land', speed: fallSpeed, prim: col.prim, pos: { ...this.head } });
         if (this.vel.y < 0) this.vel.y = 0;
+        const F = col.prim.flow || STILL; if (!n) this.flow = F;
         if (!n && this.sinceHand > p.coast) {
-          const vh = Math.hypot(this.vel.x, this.vel.z), f = p.bodyFriction * (col.prim.slip ? 0.2 : 1) * (1 - this.inWater) * dt;
-          const k = vh > f ? 1 - f / vh : 0; this.vel.x *= k; this.vel.z *= k;
+          const vh = Math.hypot(this.vel.x - F.x, this.vel.z - F.z), f = p.bodyFriction * (col.prim.slip ? 0.2 : 1) * (1 - this.inWater) * dt;
+          const k = vh > f ? 1 - f / vh : 0; this.vel.x = F.x + (this.vel.x - F.x) * k; this.vel.z = F.z + (this.vel.z - F.z) * k;
         }
       } else if (!n) { // resting on an edge: roll off it
         const l = Math.hypot(col.nx, col.nz) || 1;
@@ -280,6 +292,7 @@ export class Locomotor {
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i], t = this._target(i, input, this.head);
       if (h.lost) { set(h.pos, this.head.x, this.head.y - 0.24 * s, this.head.z); h.touching = h.ghost = false; copy(h.prevLocal, input.hands[i]); continue; } // a stump, at the shoulder
+      if (h.hold) { copy(h.pos, h.hold); copy(h.prevLocal, input.hands[i]); h.touching = true; if (len(sub(h.pos, this.head, T.a)) > (p.maxArm + 0.1) * s) this.release(i); continue; }
       if (h.carry) { this._placeHand(i); h.touching = false; copy(h.prevLocal, input.hands[i]); continue; } // holding something: not for walking
       if (h.ghost) { h.ghost = this._placeHand(i); copy(h.prevLocal, input.hands[i]); continue; }
       const d = sub(t, h.pos, v3());
@@ -299,6 +312,7 @@ export class Locomotor {
     // 7. store the velocity the body will carry if both hands let go next frame
     if (n) {
       const a = set(T.a, 0, 0, 0); for (const e of this.hist) madd(a, e, e.dt / sum);
+      const F = this.flow; a.x -= F.x; a.z -= F.z; this.entry.x -= F.x; this.entry.z -= F.z; // against the belt, if there is one
       copy(this.glide, a);
       const sp = len(a), max = p.maxJumpSpeed * this.boost, en = dot(this.entry, touchN);
       const came = Math.hypot(this.entry.x - en * touchN.x, this.entry.y - en * touchN.y, this.entry.z - en * touchN.z);
@@ -306,6 +320,7 @@ export class Locomotor {
         const out = Math.min(max, sp + Math.min((p.jumpMultiplier * this.boost - 1) * sp, Math.max(0, sp - came)));
         scale(copy(this.vel, a), out / sp);
       } else set(this.vel, 0, 0, 0);
+      this.vel.x += F.x; this.vel.z += F.z; this.entry.x += F.x; this.entry.z += F.z;
     }
 
     // 8. failsafe: never leave the map

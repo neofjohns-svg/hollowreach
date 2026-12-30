@@ -6,6 +6,7 @@ import { encodeSnap, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
 import { Dummies } from './dummies.js';
+import { Fitness } from '../shared/fitness.js';
 
 const pick = (a) => a[randomInt(a.length)];
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -17,6 +18,7 @@ export class Room {
   constructor(srv, code, isPublic) {
     this.srv = srv; this.code = code; this.public = isPublic; this.members = new Map(); // slot -> member
     this.lastMonster = null; this.votes = new Map(); this.snapT = 0; this.doorState = []; this.mode = ''; this.setMap('gym'); this.phase = 'lobby'; this.endsAt = 0; this.obj = null; this.waitSince = 0; this.dummies = null; this.ripUntil = 0;
+    this.fit = new Fitness(getMap('gym').fit, (o) => { const s = JSON.stringify({ t: 'fit', ...o }); for (const m of this.all) if (m.conn && (o.to === undefined || o.to === m.slot)) m.conn.raw(s); }); // the weights room in the lobby
   }
   get now() { return this.srv.now(); }
   get all() { return [...this.members.values()]; }
@@ -26,6 +28,8 @@ export class Room {
   get inRound() { return this.phase === 'play'; }
   /** The monster may act: a hunt is on, or someone is trying it out in explore mode. */
   get hunting() { return this.phase === 'explore' || (this.inRound && this.now >= this.huntAt); }
+  /** Is this one in the lobby, whatever the others are doing? */
+  atHome(m) { return m.out || this.mapId === 'gym'; }
   target(slot) { return this.members.get(slot) || this.dummies?.get(slot); }
 
   setMap(id) {
@@ -39,20 +43,20 @@ export class Room {
     const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, fists: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
     if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; this._bench(m); } else this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
-    this.sync(); if (this.obj) this.sendObj(m); return m;
+    this.sync(); if (this.obj) this.sendObj(m); this.send(m, { t: 'fit', ...this.fit.all() }); return m;
   }
   rejoin(m, conn) {
     if (m.conn && m.conn !== conn) { m.conn.member = m.conn.room = null; m.conn.close(4001, 'Signed in elsewhere'); }
     m.conn = conn; m.connected = true; conn.member = m; conn.room = this;
-    if (m.out) this._bench(m); else { const { gone, bleedAt } = m; this.spawn(m, m.v && m.v.pos ? { ...m.v.pos, yaw: m.yaw || 0 } : pick(this.map.spawns)); Object.assign(m, { gone, bleedAt }); } /* arms do not grow back by reconnecting */ this.sync(); if (this.obj) this.sendObj(m);
+    if (m.out) this._bench(m); else { const { gone, bleedAt } = m; this.spawn(m, m.v && m.v.pos ? { ...m.v.pos, yaw: m.yaw || 0 } : pick(this.map.spawns)); Object.assign(m, { gone, bleedAt }); } /* arms do not grow back by reconnecting */ this.sync(); if (this.obj) this.sendObj(m); this.send(m, { t: 'fit', ...this.fit.all() });
     this.emit({ e: 'back', slot: m.slot });
   }
   drop(m) { // socket lost: hold the slot for a while
-    m.connected = false; m.conn = null; m.dcAt = this.now; m.ready = false; m.flags = 0; this._dropCell(m); this._letGo(m); this.sync();
+    m.connected = false; m.conn = null; m.dcAt = this.now; m.ready = false; m.flags = 0; this._dropCell(m); this._letGo(m); this.fit.leave(m.slot, this.now); this.sync();
     this.emit({ e: 'lost', slot: m.slot }); if (!this.live.length && this.phase !== 'play') this.close();
   }
   remove(m) {
-    if (!this.members.has(m.slot)) return; this._dropCell(m); this._letGo(m); this.members.delete(m.slot); this.votes.delete(m.slot);
+    if (!this.members.has(m.slot)) return; this._dropCell(m); this._letGo(m); this.fit.leave(m.slot, this.now); this.members.delete(m.slot); this.votes.delete(m.slot);
     if (m.conn) { m.conn.member = null; m.conn.room = null; }
     for (const o of this.all) o.muted.delete(m.slot);
     if (!this.all.length) return this.close(); this.sync(); if (this.inRound) this._checkEnd();
@@ -62,6 +66,7 @@ export class Room {
   /** Out of the round: off to the lobby, in front of the screen. */
   _bench(m) { const G = getMap('gym'), n = this.all.filter((q) => q.out && q !== m).length; m.out = true; this.spawn(m, G.bench[n % G.bench.length], 'gym'); }
   spawn(m, at, map = this.mapId) {
+    this.fit.leave(m.slot, this.now);
     m.holding = m.held = null; m.gone = m.bleedAt = 0; if (map === this.mapId) m.out = false;
     m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, m.role); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
     this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: m.role });
@@ -90,6 +95,7 @@ export class Room {
         if (d.map === 'gym') { this.toLobby(); break; }
         if (!MAP_IDS.includes(d.map)) break; const beast = d.role === 'monster';
         this.phase = 'explore'; this.mode = modeOf(d); this.setMap(d.map); this.obj = null; this.all.forEach((q) => this._letGo(q)); { const s = shuffle(this.map.spawns); this.all.forEach((q, i) => { q.role = beast && q === m ? 'monster' : 'runner'; q.alive = true; q.g = { tags: 0 }; q.abilityAt = -1e9; q.boostUntil = 0; const at = s[i % s.length]; this.spawn(q, q.role === 'monster' ? { ...at, y: at.y + 0.55 } : at); }); this.dummies = beast ? new Dummies(this.mapId, m.v.pos, this.now) : null; } this.sync(); break; }
+      case 'fit': if (this.atHome(m)) this.fit.ask(m.slot, d, this.now); break;
       case 'grab': this.tryGrab(m, d); break;
       case 'grip': { const o = m.holding, k = o?.held.hand; if (!o || !m.body) return; o.held.part = Object.hasOwn(PULL, d.part) && !(o.gone & GONE[d.part]) ? d.part : undefined; o.held.q0 = wring(m.body.hands[k].q, m.body.hands[1 - k].q); this.emit({ e: 'grip', slot: o.slot, by: m.slot, part: o.held.part }); break; }
       case 'rip': this.tryRip(m, d.how); break;
@@ -124,7 +130,7 @@ export class Room {
     if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 4.5) { // still locked in the lair
       m.epoch = (m.epoch + 1) & 255; m.v.reset(m.lair, now); this.send(m, { t: 'correct', pos: m.lair, epoch: m.epoch, why: 'lair' }); return;
     }
-    m.body = p.body; m.fists = p.fists; m.flags = p.flags & (CLIENT_FLAGS | (m.holding ? F_TEAR : 0) | (m.role === 'runner' ? F_LIGHT : 0)); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift();
+    m.body = p.body; m.fists = p.fists; m.flags = p.flags & (CLIENT_FLAGS | (m.holding ? F_TEAR : 0) | (m.role === 'runner' ? F_LIGHT : 0)); m.hist.push({ t: now, body: p.body }); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift(); if (this.atHome(m)) this.fit.pose(m.slot, m.profile.name, p.body, now);
   }
   onVoice(m, data) {
     if (m.gagged || !m.body) return; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1);
@@ -138,7 +144,7 @@ export class Room {
   tick(dt) {
     const now = this.now;
     for (const m of this.all) if (!m.connected && now - m.dcAt > R.graceDisconnect * 1000) this.remove(m);
-    if (!this.members.size) return;
+    if (!this.members.size) return; this.fit.step(dt, now);
     const live = this.live;
     if (this.phase === 'lobby') {
       const rdy = live.filter((m) => m.ready).length;

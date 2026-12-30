@@ -1,8 +1,8 @@
 // Lobby and movement playground. Every technique has a place to practise it.
-import { MapBuilder } from '../mapkit.js'; import dress from './detail/gym.js'; import showroom, { carve } from './detail/showroom.js';
+import { MapBuilder } from '../mapkit.js'; import dress from './detail/gym.js'; import showroom, { carve } from './detail/showroom.js'; import fitness, { carve as weights } from './detail/fitness.js';
 export default () => {
   const b = new MapBuilder('gym', { fog: [0.05, 0.045, 0.06], far: 60, ambient: [0.17, 0.16, 0.2], amb: 'burrow' });
-  b.mats('planks', 'rock', 'rock').air(-16, 0, -16, 16, 10, 16); carve(b);
+  b.mats('planks', 'rock', 'rock').air(-16, 0, -16, 16, 10, 16); carve(b); weights(b);
   // north: stepped arena and mezzanine
   b.solid(-16, 0, -16, -8, 4, -9, 'planks').solid(-8, 0, -16, -4, 2.5, -11, 'planks').solid(-4, 0, -16, 0, 1.25, -12, 'planks');
   b.air(-14, 0, -14, -10, 2.5, -8.5, { wall: 'planks', ceil: 'planks' });
@@ -29,5 +29,5 @@ export default () => {
   b.lamp(-12, 2.5, -11.5, [0.4, 0.8, 1], 0.7, 6); b.lamp(12.2, 6.8, -11.7, W, 0.9, 8);
   for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; b.spawn(Math.cos(a) * 1.9 - 1, 0, Math.sin(a) * 1.9 + 0.2 - 3.4, Math.PI); }
   b.mspawn(0, 0, -4);
-  dress(b); showroom(b); return b.build();
+  dress(b); showroom(b); fitness(b); return b.build();
 };
