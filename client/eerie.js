@@ -15,7 +15,8 @@ export const mains = (now, flash, horror) => {
   return (c.t < 0.7 || left < 0.9) && hash(Math.floor(now / 110)) > 0.5 ? 0.85 : low;
 };
 /** Where it stands, as a share of how far one can see: just inside the edge of the fog. Come nearer than NEAR and it draws back into the dark; by GONE there is nothing left of it. */
-const EDGE = [0.74, 0.93], NEAR = 0.68, GONE = 0.5, GLOW = 0.55; // GLOW: how much of it shows without any light at all
+const EDGE = [0.74, 0.93], NEAR = 0.68, GONE = 0.5, GLOW = 0.55, LOOKED = 1; // LOOKED: seconds from being looked at to being gone, the last quarter of one spent fading.
+// GLOW: how much of it shows without any light at all
 export class Eerie {
   constructor(app) { this.app = app; this.reset(); }
   reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 0; this.cue = true; this.noise = 4 + Math.random() * 5; this.steps = null; this.queue = []; this.heard = []; this.copy = null; this.idle = 9; this.app.level.power = 1; this.app.sound?.duck(1); }
@@ -31,9 +32,9 @@ export class Eerie {
   stand(dt, eye, fwd, threat, h, cut) {
     const left = cut ? cut.len - cut.t : 0; if (left < 1) { this.who = null; this.cue = true; return; } if (this.cue) { this.cue = false; this.next = 2.5 + Math.random() * (h === 2 ? 2.5 : 5) - cut.t; }
     const W = this.who; if (W) {
-      const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), far = d / this.see, look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; W.seen += look > 0.94 ? dt : 0; W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
-      if (!W.off && (far < NEAR || W.seen > 2.8 || threat > 0.5)) { W.off = true; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } } // walked up to, or stared at
-      if (W.age > 11 || W.lost > 0.6) W.off = true; W.k = clamp(W.k + dt * (W.off ? -2.6 : 1.1)); const k = W.k * W.k * (3 - 2 * W.k) * clamp((far - GONE) / (NEAR - GONE)) * Math.min(1, left - 1); if (W.off && (W.k <= 0 || k <= 0) || far > 1.15) { this.who = null; this.next = (h === 2 ? 1.8 : 4) + Math.random() * 3.5; return; }
+      const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), far = d / this.see, look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; if (W.seen || (look > 0.94 && W.k > 0.5 && !W.lost)) W.seen += dt; /* counts from the first look, whether or not they look away again */ W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
+      if (!W.off && (far < NEAR || W.seen > LOOKED - 0.25 || threat > 0.5)) { W.off = true; if (threat <= 0.5 && (far < NEAR ? look > 0.6 : Math.random() < 0.35)) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } } // walked up to, or looked at
+      if (W.age > 11 || W.lost > 0.6) W.off = true; W.k = clamp(W.k + dt * (W.off ? -4 : 2)); const k = W.k * W.k * (3 - 2 * W.k) * clamp((far - GONE) / (NEAR - GONE)) * Math.min(1, left - 1); if (W.off && (W.k <= 0 || k <= 0) || far > 1.15) { this.who = null; this.next = (h === 2 ? 1.8 : 4) + Math.random() * 3.5; return; }
       if (k > 0) this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz) + W.turn + 0.05 * Math.sin(W.age * 0.7 + W.turn * 9), [W.wide, W.tall, W.wide], [k, k, k], GLOW * k); return;
     }
     if ((this.next -= dt) > 0 || threat > 0.3 || left < 3.5) return; this.next = 0.35; const p = this.place(eye, fwd); if (p) this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0, k: 0, off: false, turn: R(-0.22, 0.22), tall: R(0.95, 1.1), wide: R(0.94, 1.05) };

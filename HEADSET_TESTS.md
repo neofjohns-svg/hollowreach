@@ -24,7 +24,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Horror mode on the laboratory, mines, shopping centre and forest: 72 FPS holds, the fog suits each map, relays and exits can still be found
 - [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (eleven kinds of footsteps, then crawling overhead, scratching, knocking, a slam, dragging, a music box, a phone, groaning, static, whispers, and each map's own)
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance
-- [ ] The one at the edge of the fog, in a blackout: only just visible without a flashlight, clearer with one, fades in and out rather than popping, never nearer than about 5 m, and two people side by side do not see the same one
+- [ ] The one at the edge of the fog, in a blackout: only just visible without a flashlight, clearer with one, fades in and out rather than popping, never nearer than about 5 m, gone one second after being looked at, and two people side by side do not see the same one
 - [ ] Backrooms horror mode in a blackout (17 to 19 s, one every 25 s, runners see 7.5 m): very dark but not blind; you can still find your way by lantern; the figure, footsteps and whispers unnerve without being mistaken for the Hush; Horror Mild and Flickering lights Off both calm it down
 - [ ] Map changes do not hitch for long; the headset stays comfortable after 20 minutes
 - [ ] Voice with several people talking does not cost frames
