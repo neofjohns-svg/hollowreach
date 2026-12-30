@@ -138,7 +138,7 @@ export class Room {
     m.body = p.body; m.fists = p.fists; m.flags = p.flags & (CLIENT_FLAGS | (m.holding ? F_TEAR : 0) | (m.role === 'runner' ? F_LIGHT : 0)); m.hist.push({ t: now, body: p.body }); if (m.role === 'runner') this.study(m, now); while (m.hist.length && now - m.hist[0].t > 700) m.hist.shift(); if (this.atHome(m)) this.fit.pose(m.slot, m.profile.name, p.body, now);
   }
   onVoice(m, data) {
-    if (m.gagged || !m.body) return; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1); const T = m.echo && data.length > 3 ? { s: data[1] | (data[2] << 8), d: Buffer.from(data), at: this.now, heard: [] } : null; if (T) { m.tape.push(T); while (this.now - m.tape[0].at > R.mimic.tape * 1000) m.tape.shift(); }
+    if (m.gagged || !m.body) return; m.spoke = this.now; const out = Buffer.allocUnsafe(data.length + 1); out[0] = 3; out[1] = m.slot; data.copy(out, 2, 1); const T = m.echo && data.length > 3 ? { s: data[1] | (data[2] << 8), d: Buffer.from(data), at: this.now, heard: [] } : null; if (T) { m.tape.push(T); while (this.now - m.tape[0].at > R.mimic.tape * 1000) m.tape.shift(); }
     for (const o of this.all) {
       if (o === m || !o.conn || !o.body || o.muted.has(m.slot) || (o.role === 'ghost') !== (m.role === 'ghost') || o.out !== m.out) continue;
       if (dist(o.body.head.p, m.body.head.p) > R.voiceRange) continue; o.conn.bin(out); T?.heard.push(o.slot);
@@ -232,7 +232,7 @@ export class Room {
     if (!prey) return this.send(m, { t: 'mimic', st: 'nobody', ready: m.mimicAt }); const real = (q) => q !== prey && q.body && q.connected, T = prey.body.head.p;
     // whose skin: somebody still running, best of all with something to say, and not standing next to them. Else somebody who is dead; else their own. In practice, one's own
     const rank = (q) => (q.lines.length ? 5 : 0) + Math.min(3, q.lines.length) + Math.min(12, dist(q.body.head.p, T)) * 0.5 + randomInt(100) / 100, pick1 = (l) => l.sort((a, b) => rank(b) - rank(a))[0]; let copy = pick1(this.all.filter((q) => real(q) && q.role === 'runner' && q.alive)) || pick1(this.all.filter((q) => real(q) && q.role === 'ghost')); if (!copy) copy = this.members.has(prey.slot) ? prey : m;
-    const lair = this.monster ? null : [...this.map.monsterSpawns].sort((a, b) => dist(b, T) - dist(a, T))[0]; m.mimicAt = Infinity; this.mimicFor = m; this.mimic = new Mimic(this, me ? this.monster : m, copy, prey, { lair, card: { name: copy.profile.name, level: this.srv.level(copy.profile), hush: this.srv.hush(copy.profile), look: { ...copy.profile.loadout } } }); this.send(m, { t: 'mimic', st: 'out', as: copy.profile.name, to: prey.profile?.name || prey.name, me, lines: copy.lines.length, ready: -1 });
+    const lair = this.monster ? null : [...this.map.monsterSpawns].sort((a, b) => dist(b, T) - dist(a, T))[0]; m.mimicAt = Infinity; this.mimicFor = m; this.mimic = new Mimic(this, me ? this.monster : m, copy, prey, { lair, card: () => ({ name: copy.profile.name, level: this.srv.level(copy.profile), hush: this.srv.hush(copy.profile), look: { ...copy.profile.loadout } }) }); this.send(m, { t: 'mimic', st: 'out', as: copy.profile.name, to: prey.profile?.name || prey.name, me, lines: copy.lines.length, ready: -1 });
   }
   /** Tell whoever sent it how it is going. */
   whisper(st) { const m = this.mimicFor, M = this.mimic; if (m && M) this.send(m, { t: 'mimic', st, as: M.card.name, to: M.prey.profile?.name || M.prey.name, me: !M.owner || M.prey === m, ready: -1 }); }

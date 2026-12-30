@@ -64,6 +64,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `shared/rules.js` | Round rules, roles, cosmetics, challenges |
 | `scripts/gorilla.js`, `scripts/hush.js`, `scripts/latchjaw.js`, `scripts/deadfall.js`, `scripts/choir.js`, `scripts/beast.js`, `scripts/sculpt.js` | Sculpt the players, the Hush and its other bodies: one smooth skin each, with bone weights and soft shadows, baked at build time |
 | `server/ways.js` | Waypoints through every map, worked out by the build, so that finding a route costs the server next to nothing |
+| `server/gaze.js` | Where the mimic looks, and how its head gets there; learned from whoever it copies |
 | `server/mimic.js`, `shared/lines.js`, `client/mimic.js` | The mimic: how it finds its way, moves like whoever it copies and picks what to say; which stretches of speech are worth repeating; how its skin comes off |
 | `shared/fitness.js`, `shared/maps/detail/fitness.js`, `client/fitness.js` | The gym off the lobby: treadmills that carry you, weights to lift and throw, a pull-up bar, and the scores. The server keeps one per room; whoever plays alone keeps their own |
 | `shared/maps/detail/showroom.js`, `client/showroom.js` | The showroom: a stand for everything in `SHOP`, laid out from the lists themselves, and the figures on them |

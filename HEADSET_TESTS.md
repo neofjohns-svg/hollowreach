@@ -29,6 +29,8 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] A mimic that catches nobody fades away after 45 seconds, smoothly, in both eyes alike
 - [ ] The mimic, as its victim (Explore, as a runner, then Send a mimic after me in the menu): at first glance it passes for a player; it can be slapped or walked away from; the transformation is frightening and not laggy; being dragged is bearable for people who get queasy (the view narrows)
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
+- [ ] The mimic's head: does it pass for a person looking about? It should glance at you and away, look up when you speak, and never just stare. Its name tag reads the same as your friend's
+- [ ] With its skin off, the mimic's eyes glow; a torn neck has a stump (both were missing in 1.33.0)
 - [ ] The mimic, with friends who talk: the lines it picks sound natural in a real room with real microphones, and come from the right direction
 - [ ] The mimic, as the Hush: B sends it, you can follow it through the walls, and there is time to grab whoever it brings
 - [ ] The gym in the lobby. Treadmill: the buttons take one tap each, two seconds to get ready, running at the belt's speed keeps you in place, standing still carries you off the back without making you queasy; both are at a good height for somebody sitting down

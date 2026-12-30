@@ -4,7 +4,12 @@ const len = (v) => Math.hypot(...v), unit = (v) => v.map((q) => q / len(v)), sub
 export const ARM = 0.92; // shoulder to the middle of the hand, stretched out
 /** Which way an elbow points: outwards, a little down and back, at right angles to the line from shoulder to hand. */
 export const armPole = (c, side, to = [0.7, -0.6, 0.45]) => { const p = [side * to[0], to[1], to[2]], k = dot(p, c) / Math.max(1e-6, dot(c, c)); return unit(p.map((v, i) => v - c[i] * k)); };
-export const elbow = (s, h, side, full = ARM, to) => { const c = sub(h, s), l = len(c), b = Math.sqrt(Math.max(0, (full / 2) ** 2 - (Math.min(l, full) / 2) ** 2)), d = armPole(c, side, to); return { e: s.map((v, i) => (v + h[i]) / 2 + d[i] * b), d }; };
+/** With a hand as low as the ground, the elbow stays over it. d: where it would point; n: the line from shoulder to hand, about which it turns. Angles from straight up: what is too low comes up to the limit on its own side. Only what hangs almost straight down is let through between the two, so that it never jumps. */
+const above = (d, n, hand, middle, b) => {
+  const k = Math.min(1, Math.max(0, (-0.32 - hand) / 0.08)), r = Math.sqrt(1 - n[1] * n[1]); if (k <= 0 || b < 0.02 || r < 0.05) return d; const w = [-n[0] * n[1] / r, r, -n[2] * n[1] / r], v = [n[1] * w[2] - n[2] * w[1], n[2] * w[0] - n[0] * w[2], n[0] * w[1] - n[1] * w[0]], a = Math.atan2(dot(d, v), dot(d, w)), A = Math.abs(a);
+  const m = Math.PI - (Math.PI - Math.acos(Math.max(-1, Math.min(0.97, (hand + 0.02 - middle) / (b * r))))) * k; if (A <= m) return d; const t = Math.max(0, 1 - (Math.PI - A) / 0.4), q = Math.sign(a) * (m + (A - m) * t * t * (3 - 2 * t)); return w.map((x, i) => x * Math.cos(q) + v[i] * Math.sin(q));
+};
+export const elbow = (s, h, side, full = ARM, to) => { const c = sub(h, s), l = len(c), b = Math.sqrt(Math.max(0, (full / 2) ** 2 - (Math.min(l, full) / 2) ** 2)), d = to ? armPole(c, side, to) : above(armPole(c, side), c.map((v) => v / (l || 1)), h[1], (s[1] + h[1]) / 2, b); return { e: s.map((v, i) => (v + h[i]) / 2 + d[i] * b), d }; };
 const S = [0.172, -0.168, 0], H = [0.4, -0.86, -0.4], { e: E, d: pole } = elbow(S, H, 1);
 /** S shoulder, E elbow, H hand, J hinge of the jaw, gape how far open the mouth was sculpted, lip height of the lip line, eye centre and radius. */
 export const REST = { S, E, H, dU: unit(sub(E, S)), dF: unit(sub(H, E)), pole, J: [0, -0.075, -0.005], gape: 0.2, lip: -0.0875, eye: [0.0405, 0.0165, -0.1185, 0.0215] };
