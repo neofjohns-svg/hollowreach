@@ -76,15 +76,15 @@ const SLEEVE = `
 `;
 /** Gorillas: one skin over a skeleton. Each gorilla has a row in uBones: ten 3x4 matrices, then its colours. col.a: 0 plain, 1 fur or skin, up to 2 inside of the mouth, 4 wet, 6 glowing.
  *  bi.w is the distance to the edge of bare skin, nrm.w how open the spot is. vF.w says what is missing, in bits: 1 the head, 2 the right arm, 4 the left, 8 the chest, 16 everything below the waist. OWN draws arms only. What is left out shrinks to a point inside, which closes the hole.
- *  x = texel 47: neck drawn thin, neck split, 1 while an arm or the waist is being pulled; then texel 44 holds: waist drawn thin, waist split, right shoulder split, left. Bone 10 is where the hips have been dragged to. */
+ *  x = texel 47: neck drawn thin, neck split, 1 while an arm or the waist is being pulled, and how much of its skin has been torn off, 0..1, from the crown down (2 more: it always shows through walls); then texel 44 holds: waist drawn thin, waist split, right shoulder split, left. Bone 10 is where the hips have been dragged to. */
 export const apeMat = new THREE.ShaderMaterial({
-  uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${HEAD}${MIRV}
+  uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; flat varying float vY; ${HEAD}${MIRV}
 ${SKIN}#ifdef OWN
  varying float vUp; // how far down the upper arm: 0 the shoulder, 1 the elbow
 #endif
   vec4 R0,R1,R2; int row; vec4 tex(int x){ return texelFetch(uBones,ivec2(x,row),0); } void add(float b,float w){ if(w<=0.) return; int x=int(b+.5)*3; R0+=w*tex(x); R1+=w*tex(x+1); R2+=w*tex(x+2); }
   vec3 at(int b,vec3 p){ vec4 q=vec4(p,1.); return vec3(dot(tex(b*3),q),dot(tex(b*3+1),q),dot(tex(b*3+2),q)); }
-  void main(){ row=int(iRow+.5); R0=R1=R2=vec4(0.); add(bi.x,bw.x); add(bi.y,bw.y); add(bi.z,bw.z); vec3 p=position*1.02396875; vec4 q=vec4(p,1.),x=tex(47); vT=tex(45); vF=tex(46); vec4 w=vec4(dot(R0,q),dot(R1,q),dot(R2,q),1.);
+  void main(){ row=int(iRow+.5); R0=R1=R2=vec4(0.); add(bi.x,bw.x); add(bi.y,bw.y); add(bi.z,bw.z); vec3 p=position*1.02396875; vec4 q=vec4(p,1.),x=tex(47); vT=tex(45); vF=tex(46); vY=x.w; vec4 w=vec4(dot(R0,q),dot(R1,q),dot(R2,q),1.);
     vec3 n=vec3(dot(R0.xyz,nrm.xyz),dot(R1.xyz,nrm.xyz),dot(R2.xyz,nrm.xyz)); vec3 isH=step(.5,bi.xyz)*step(bi.xyz,vec3(3.5)),isA=step(3.5,bi.xyz);
 #ifdef HUSH
     vK=tex(44); vJ=tex(43);
@@ -122,7 +122,8 @@ ${SKIN}#ifdef OWN
     vM=vW; vW.z=2.*uMirZ-vW.z; vN.z=-vN.z;
 #endif
     vL=uAmb*(1.5+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
-  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; ${FRAG}${MIRF}
+  fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; flat varying float vY; ${FRAG}${MIRF}
+ float nz(vec3 u){ return clamp((sqrt(texture(uTex,u).g)-.16)*3.8,0.,1.); } // the rock's own noise, evened out to 0..1
 #ifdef OWN
  varying float vUp;
 #endif
@@ -131,6 +132,15 @@ ${SKIN}#ifdef OWN
         float ao=vS.y*vS.y,s=smoothstep(-.0035,.0035,vS.x+(f-1.)*.0042),face=step(-.175,vP.y)*step(vP.z,-.045); vec3 paint=texture(uTex,vec3(vP.xy/.26+.5,22.)).rgb,skin=mix(vC*(.7+.3*f)*(.3+.7*ao),paint*vec3(1.05,.985,.95),face*(1.-clamp(k-1.,0.,1.)));
         vec3 fur; if(vT.w<-.5){ float g=1.-smoothstep(.002,.02,T.g),e=1.-smoothstep(.0,.085,T.g),q=.85+.25*sin(uTime*1.7+vP.y*14.+vP.x*9.); hot=(1.-s)*q*(vT.rgb*vT.rgb*.16*e+vT.rgb*g*(.55+.3*g)); fur=vec3(.026,.021,.021)*(.35+f); } else fur=vT.rgb*(.22+.78*f); fur*=.24+.76*ao;
         c=mix(fur,skin,s); sheen=(1.-s)*vS.y; wet=.55*clamp(k-1.,0.,1.); float raw=smoothstep(.12,.45,vS.w-(f-1.)*.13*step(.01,vS.w)); c=mix(c,mix(vec3(.3,.02,.02),vec3(.5,.075,.06),clamp(f-.5,0.,1.)),raw); wet=max(wet,raw); sheen*=1.-raw; }
+      float bareness=vY>1.5?vY-2.:vY; if(bareness>0.&&k<3.1){ float fl=min(bareness,1.),d=vP.y-mix(.32,-1.12,fl)-.12*(nz(vec3(vP.xy*1.9+vP.z*vec2(1.1,.7),4.))-.5)-.05*(nz(vec3(vP.zy*6.3+vP.x,4.))-.5),bare=smoothstep(0.,.01,d),lip=smoothstep(-.05,0.,d)*(1.-bare); // d: how far above the line
+        // muscle: strands that run down the limbs and ring the eyes and the mouth, gaps between one and the next, sinew where they end, and skull where there was never much over it
+        float big=nz(vec3(vP.xy*.9+vP.z*.6,4.)),spot=nz(vec3(vP.xy*3.1+vP.z*2.1,4.)),deep=vS.y*vS.y,face=smoothstep(-.19,-.12,vP.y)*step(vP.z,.03),ax=abs(vP.x),arm=smoothstep(.17,.23,ax); vec2 eye=vec2(ax-.0405,vP.y-.0165),lips=vec2(vP.x*.75,vP.y+.083);
+        float le=length(eye),lm=length(lips),ring=min(le,lm+.004),down=clamp((-.19-vP.y)/.65,0.,1.),across=mix(mix(.125*atan(vP.x,.05-vP.z),.05*atan(vP.z-mix(.005,${REST.H[2].toFixed(3)},down),ax-mix(.19,${REST.H[0].toFixed(3)},down)),arm),ring,face*smoothstep(.085,.06,ring)),flow=across+.012*big+.004*sin(vP.y*23.+vP.x*9.),wave=flow*760.,thin=1.-smoothstep(.8,2.6,fwidth(wave)),strand=.5+.5*thin*(.62*sin(wave)+.38*sin(wave*2.37+spot*3.)),belly=abs(sin(flow*mix(34.,44.,arm)+big*1.7+vP.y*(5.-3.*arm))),groove=smoothstep(0.,.4,belly),band=nz(vec3(flow*8.,vP.y*1.2+vP.z*.5,4.)); // band: streaks that follow the strands
+        vec3 meat=mix(vec3(.045,.003,.005),vec3(.23,.018,.015),(.3+.7*strand)*(.3+.75*band)); meat*=.1+1.*groove; meat=mix(meat,vec3(.4,.31,.23)*(.5+.5*strand),clamp(.9*smoothstep(.66,.95,band)*(.35+.65*strand)+.65*smoothstep(.12,.04,belly)*smoothstep(.5,.8,spot),0.,.82)); meat=mix(meat,vec3(.34,.22,.09)*(.5+.6*spot),.6*smoothstep(.72,.9,spot)*(1.-arm));
+        meat=mix(meat,vec3(.02,.002,.003),face*max(smoothstep(.045,.02,le),.8*smoothstep(.052,.03,lm)*smoothstep(.016,.034,lm)));
+        float skull=face*smoothstep(-.01,.01,vP.y-.058+.07*(spot-.5)+.05*(big-.5)); vec3 bone=vec3(.42,.35,.25)*(.45+.65*spot); bone=mix(bone,vec3(.07,.005,.005),max(smoothstep(.045,.0,abs(big-.45))*.9,smoothstep(.42,.12,spot)*.8)); meat=mix(meat,bone,skull); meat*=.1+.9*deep;
+        n=normalize(n+bare*(1.-skull)*.3*thin*cos(wave)*normalize(vec3(n.z,.15,-n.x))); c=mix(mix(c,vec3(.12,.002,.004),lip*.92),meat,bare); wet=max(wet*(1.-bare),max(bare*(.1+.32*strand*groove)*(1.-.75*skull),lip*.7)); sheen*=1.-max(bare,lip); hot*=1.-bare; }
+      if(bareness>.3&&k>3.1&&vP.y>-.02){ float q=length(vec2(abs(vP.x)-.0405,vP.y-.0165)),b=smoothstep(.3,.45,bareness); vec3 e=mix(vec3(.012),vec3(.8,.76,.68),smoothstep(.0035,.005,q)); e=mix(e,vec3(.4,.03,.02),smoothstep(.0125,.0205,q)*.8); c=mix(c,e,b); hot+=b*e*.22; } // nothing left to blink with
       float gore=vT.w<-.5?vT.w+2.:vT.w; if(gore>.01&&k<3.){ float b=1.55*texture(uTex,vec3(vP.xy*1.3+vP.z*vec2(.9,.4),4.)).g+.5*texture(uTex,vec3(vP.zy*2.9+vP.x,4.)).g+.3; b=clamp(b,0.,1.); b=smoothstep(.95-gore,1.1-gore,b); float h=texture(uTex,vec3(vP.xy*3.9+vP.z,21.)).r*5.13; c=mix(c,vec3(.15,.003,.005)*(.45+.55*h),b*.94); wet=max(wet,b*(.18+.2*clamp(h,0.,1.5))); sheen*=1.-b; }
       vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); float r=1.-max(dot(n,v),0.); c=c*l+(vT.rgb*.3+.012)*l*r*r*r*sheen;
       if(wet>0.){ vec3 t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*vec3(1.,.82,.8); } gl_FragColor=finish(c+hot,vW); }
@@ -171,8 +181,8 @@ ${SKIN}#ifdef OWN
 const mirU = { ...U, uEye: { value: new THREE.Vector3() }, uMir: { value: new THREE.Vector4() }, uMirZ: { value: 0 } }, behind = (m) => { const c = new THREE.ShaderMaterial({ defines: { ...m.defines, MIRROR: 1 }, uniforms: mirU, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }); c.forceSinglePass = true; return c; };
 export const worldMirror = behind(worldMat), dynMirror = behind(dynMat), apeMirror = behind(apeMat), own = (m) => new THREE.ShaderMaterial({ defines: { ...m.defines, OWN: 1 }, uniforms: U, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader }), apeOwn = own(apeMat), hushMirror = behind(hushMat), hushOwn = own(hushMat);
 /** Everybody, seen through anything: brightest round the edge, untouched by fog or dark. uShow 0..1 is how strongly. */
-const through = (m, r, g, b) => new THREE.ShaderMaterial({ defines: { ...m.defines }, uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: m.vertexShader, fragmentShader: `uniform vec3 uEye; uniform float uShow; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF;
-  void main(){ float r=1.-abs(dot(normalize(vN),normalize(uEye-vW))); gl_FragColor=vec4(vec3(${r},${g},${b})*(.16+.95*r*r)*uShow,1.);
+const through = (m, r, g, b) => new THREE.ShaderMaterial({ defines: { ...m.defines }, uniforms: U, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: m.vertexShader, fragmentShader: `uniform vec3 uEye; uniform float uShow; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; flat varying float vY;
+  void main(){ float r=1.-abs(dot(normalize(vN),normalize(uEye-vW))); gl_FragColor=vec4((vY>1.5?vec3(1.,.2,.1)*.6:vec3(${r},${g},${b})*uShow)*(.16+.95*r*r),1.);
   #include <colorspace_fragment>
   }` });
 export const apeThrough = through(apeMat, '.25', '.75', '1.'), hushThrough = through(hushMat, '1.', '.1', '.04');

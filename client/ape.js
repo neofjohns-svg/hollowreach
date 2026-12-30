@@ -33,15 +33,15 @@ export class Apes {
   again(was) { if (this.n >= ROWS) return -1; const row = this.n++; this.data.set(was, row * WIDE * 4); return row; }
   bone(row, i, M) { const e = M.elements, o = (row * WIDE + i * 3) * 4, D = this.data; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) D[o + r * 4 + c] = e[c * 4 + r]; }
   /** One gorilla. trunk, head: matrices from the rest pose to the world. hands: [left, right] {p, q}. fingers: [left, right], see fist. off: what is missing (see apeMat). pull: { hips, thin, waist, arms: [left, right] } while something other than the head is being torn. Returns its row, or -1 when the page is full. */
-  pose({ trunk, head, hands, open = 0, shut = 0, tint, flame, glow, gore = 0, off = 0, pinch = 0, split = 0, pull = null, fingers = LIMP }) {
+  pose({ trunk, head, hands, open = 0, shut = 0, tint, flame, glow, gore = 0, off = 0, pinch = 0, split = 0, pull = null, fingers = LIMP, flay = 0 }) {
     if (this.n >= ROWS) return -1; const row = this.n++; this.bone(row, 0, trunk); this.bone(row, 1, head); if (pull) { this.bone(row, 10, pull.hips || trunk); this.data.set([pull.thin || 0, pull.waist || 0, pull.arms?.[1] || 0, pull.arms?.[0] || 0], (row * WIDE + 44) * 4); }
     this.bone(row, 2, m.makeRotationX((REST.gape + 0.045) * (1 - Math.min(1, open * 3)) + Math.min(1, open * 3) * (REST.gape - 0.46 * open)).setPosition(jaw).multiply(n.makeTranslation(-jaw.x, -jaw.y, -jaw.z)).premultiply(head)); this.bone(row, 3, m.makeRotationX(-0.3 - 0.88 * shut).setPosition(eye).multiply(n.makeTranslation(-eye.x, -eye.y, -eye.z)).premultiply(head));
     if (hands) { this.arms(row, APE, hands, trunk); for (const k of [0, 1]) this.fist(row, k, APE.sides[k].last, fingers[1 - k]); } else { for (let i = 4; i < NB; i++) this.bone(row, i, trunk); for (let i = 0; i < 12; i++) this.bone(row, HAND.first + i, trunk); }
-    return this.info(row, tint, gore, flame, glow, off, pinch, split, pull ? 1 : 0);
+    return this.info(row, tint, gore, flame, glow, off, pinch, split, pull ? 1 : 0, flay);
   }
   /** Bend the fingers of one hand (side 0 right, 1 left): how far each is closed, 0..1, [thumb, index, the broad one]. */
   fist(row, side, hand, closed) { DIGITS[side].forEach((d, i) => { const c = closed[i], at = HAND.first + side * 6 + i * 2; about(m2.makeRotationAxis(d.axis, d.bend[0] * c), d.root).premultiply(hand); this.bone(row, at, m2); this.bone(row, at + 1, about(m.makeRotationAxis(d.axis, d.bend[1] * c), d.mid).premultiply(m2)); }); }
-  info(row, tint, gore, flame, glow, off = 0, pinch = 0, split = 0, torn = 0) { this.data.set([tint[0], tint[1], tint[2], gore, flame[0] * glow, flame[1] * glow, flame[2] * glow, off, pinch, split, torn, 0], (row * WIDE + INFO) * 4); return row; }
+  info(row, tint, gore, flame, glow, off = 0, pinch = 0, split = 0, torn = 0, flay = 0) { this.data.set([tint[0], tint[1], tint[2], gore, flame[0] * glow, flame[1] * glow, flame[2] * glow, off, pinch, split, torn, flay], (row * WIDE + INFO) * 4); return row; }
   arms(row, rig, hands, trunk) { inv.copy(trunk).invert(); trunk.decompose(t, qi, size); qi.normalize().invert(); for (const A of rig.sides) this.arm(row, A.s > 0 ? 4 : 7, A, hands[A.s > 0 ? 1 : 0], trunk, rig); }
   /** The monster, in one of its bodies. open 0..1: how far its mouth is; breath -1..1: how full its chest; curl [left, right] in radians: how far its fingers close; time in seconds, for what never keeps still; look [x, y] in radians: where a lone eye turns. */
   stalk({ trunk, head, hands, open = 0, breath = 0, curl = [0, 0], flame, glow, gore = 0, skin = HUSHES.hush, body = 'hush', time = 0, look = [0, 0] }) {

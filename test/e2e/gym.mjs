@@ -17,7 +17,7 @@ try {
   }
   const press = (z, k, n = 1) => z.evaluate(async ({ k, n }) => { T.hand(0, -0.2, 0.05, -0.15); /* not on the belt, or it takes the rest of us along */ for (let i = 0; i < n; i++) { await T.reach({ 1: OFF(k) }, 0.2); await T.reach({ 1: KEYAT(k) }, 0.15); await T.reach({ 1: OFF(k) }, 0.15); } return __hr.weights.s.belts.map((b) => b.level); }, { k, n });
   if (belts) {
-  assert.deepEqual(await press(p, 0.83, 2), [0, 2], 'two taps on +'); assert.ok((await p.evaluate(() => __hr.weights.belts[1].v)) < 0.3, 'it waits until nobody is asking for more'); assert.deepEqual(await press(p, 0.17), [0, 1]); assert.deepEqual(await press(p, 0.5), [0, 0], 'stop'); ok('nobody else about: the buttons on the treadmill work, faster, slower and stop');
+  assert.deepEqual(await press(p, 0.83, 2), [0, 2], 'two taps on +'); assert.ok((await p.evaluate(() => __hr.weights.belts[1].v)) < 0.3, 'it waits until nobody is asking for more'); await p.evaluate((b) => T.stand(b.x + 1.2, 0.6, b.z - 0.86, -2.2), F.belts[1]); /* round to the other side, or it is out of reach */ assert.deepEqual(await press(p, 0.17), [0, 1]); assert.deepEqual(await press(p, 0.5), [0, 0], 'stop'); ok('nobody else about: the buttons on the treadmill work, faster, slower and stop');
   }
   // ---- in a room
   await p.evaluate(() => { __hr.openMenu('home'); return T.click('Create private room'); }); await p.waitForFunction(() => __hr.room); const code = await p.evaluate(() => __hr.room.code); await q.evaluate((c) => __hr.net.send({ t: 'join', code: c }), code); await q.waitForFunction(() => __hr.room?.players.length === 2); await p.waitForFunction(() => __hr.room.players.length === 2); await sleep(400);

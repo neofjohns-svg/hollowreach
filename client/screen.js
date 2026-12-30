@@ -1,6 +1,6 @@
 // The screen in the lobby. Whoever is out of the round watches the rest of it here: through the eyes of the Hush on the left, of somebody still alive on the right.
 // It is the round's own map drawn a second time, small, one half at a time, and only while somebody is looking.
-import * as THREE from 'three'; import { U, LevelView, prefetch } from './world.js'; import { Avatars, Sparks } from './avatars.js'; import { Props } from './props.js'; import { getMap } from '../shared/maps/index.js'; import { clamp } from '../shared/math.js'; import { settings } from './settings.js'; import { hushOf } from '../shared/rules.js';
+import * as THREE from 'three'; import { U, LevelView, prefetch } from './world.js'; import { Avatars, Sparks } from './avatars.js'; import { Props } from './props.js'; import { getMap } from '../shared/maps/index.js'; import { clamp } from '../shared/math.js'; import { settings } from './settings.js'; import { hushOf, RULES } from '../shared/rules.js';
 const W = 1024, H = 576, STAY = 14, FWD = new THREE.Vector3(0, 0, -1);
 /** What each of the two worlds keeps for itself among the shared uniforms. */
 const MINE = ['uBones', 'uFlick', 'uFog', 'uFogD', 'uAmb', 'uGain', 'uPower', 'uMist', 'uEye', 'uLampP', 'uLampD', 'uLampC', 'uBeam', 'uShow', 'uDynP', 'uDynC', 'uTime'], copy = (v) => (Array.isArray(v) ? v.map((q) => q.clone()) : v?.clone && !v.isTexture ? v.clone() : v);
@@ -26,7 +26,7 @@ export class Screen {
     this.map = getMap(id); this.world = this.app.world(id); this.doorK = this.map.doors.map(() => 0); if (mess) for (const k of ['list', 'gibs', 'marks']) [this.props[k], mess[k]] = [mess[k], this.props[k]]; else this.props.clear(); this.id = id; this.pick = null; this.since = 0;
   }
   stop() { this.tok = null; if (!this.id) return; this.id = null; this.on = false; this.glass.material.uniforms.on.value = 0; this.level.clear(); this.props.clear(); this.bodies.length = 0; this.said = ''; this.caption('', '', 'When the Hush gets you, watch from here'); }
-  living() { return this.bodies.filter((b) => !b.monster && !b.ghost).map((b) => b.id).sort((a, b) => a - b); }
+  living() { return this.bodies.filter((b) => !b.monster && !b.ghost && b.id !== RULES.mimic.slot).map((b) => b.id).sort((a, b) => a - b); }
   /** Somebody else's eyes. */
   next() { const l = this.living(); this.since = 0; if (l.length < 2) return false; this.pick = l[(l.indexOf(this.pick) + 1) % l.length]; return true; }
   caption(l, r, mid) {

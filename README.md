@@ -63,6 +63,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `shared/mapkit.js`, `shared/maps/` | Levels as code; colliders and visuals come from the same data |
 | `shared/rules.js` | Round rules, roles, cosmetics, challenges |
 | `scripts/gorilla.js`, `scripts/hush.js`, `scripts/latchjaw.js`, `scripts/deadfall.js`, `scripts/choir.js`, `scripts/beast.js`, `scripts/sculpt.js` | Sculpt the players, the Hush and its other bodies: one smooth skin each, with bone weights and soft shadows, baked at build time |
+| `server/mimic.js`, `shared/lines.js`, `client/mimic.js` | The mimic: how it finds its way, moves like whoever it copies and picks what to say; which stretches of speech are worth repeating; how its skin comes off |
 | `shared/fitness.js`, `shared/maps/detail/fitness.js`, `client/fitness.js` | The gym off the lobby: treadmills that carry you, weights to lift and throw, a pull-up bar, and the scores. The server keeps one per room; whoever plays alone keeps their own |
 | `shared/maps/detail/showroom.js`, `client/showroom.js` | The showroom: a stand for everything in `SHOP`, laid out from the lists themselves, and the figures on them |
 | `scripts/lurker.js`, `client/eerie.js` | Whoever stands at the edge of the fog while the lights are out, and the rest of horror mode: power cuts and noises. All of it is worked out on each headset by itself, so everybody has their own |
@@ -96,3 +97,12 @@ Settings: `PORT`, `DATA_DIR`, `TRUST_PROXY=1` (behind a proxy, so per-address li
 ## Needs checking on a real headset
 
 See [HEADSET_TESTS.md](HEADSET_TESTS.md).
+
+## Voices and the mimic
+
+The monster can send a mimic that repeats things players have said. This is what happens to those sounds:
+
+- Each headset listens to its own microphone and marks short phrases that were spoken clearly and calmly. It judges the sound only; nothing recognises words.
+- The server keeps the marked phrases (at most ten per player, a few seconds each) in memory. Everything else is forgotten within seconds. Nothing is written to disk or sent anywhere but to players in the same room.
+- They are deleted at the end of the round, when the player leaves, when they are reported often enough to be silenced, and at once when they switch off "The monster may copy my voice" under Settings, Sound. With that off, or with voice chat off, nothing is kept in the first place.
+- Whoever has muted a player does not hear them from a mimic either.

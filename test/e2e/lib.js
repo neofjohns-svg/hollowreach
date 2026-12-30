@@ -5,8 +5,9 @@ const require = createRequire(import.meta.url), root = path.resolve(path.dirname
 let pw; try { pw = require('playwright'); } catch { pw = createRequire('/opt/node22/lib/node_modules/')('playwright'); }
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const iwer = fs.readFileSync(path.join(root, 'node_modules/iwer/build/iwer.min.js'), 'utf8');
+/** o.say: a .wav file that the emulated microphones hear, over and over. */
 export async function world(o = {}) {
-  const srv = createServer({ dist: path.join(root, 'dist'), fast: 0.12, ...o }), port = await srv.listen(0), browser = await pw.chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
+  const srv = createServer({ dist: path.join(root, 'dist'), fast: 0.12, ...o }), port = await srv.listen(0), browser = await pw.chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(o.say ? [`--use-file-for-fake-audio-capture=${o.say}`] : []), '--autoplay-policy=no-user-gesture-required', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'] });
   return { srv, port, browser, url: `http://localhost:${port}`, ws: `ws://localhost:${port}/ws`, async close() { await browser.close(); srv.stop(); } };
 }
 export async function player(w, { device = 'metaQuest2', at = '/', size = [480, 300], enter = true, eye = 1.6, stereo = false, mic = false, init } = {}) {

@@ -14,9 +14,10 @@ export const OPTIONS = {
   music: { label: 'Music', values: [0, 0.25, 0.5, 0.75, 1], names: ['0%', '25%', '50%', '75%', '100%'], tab: 'sound' },
   voice: { label: 'Other players’ voices', values: [0, 0.5, 1, 1.5], names: ['Off', '50%', '100%', '150%'], tab: 'sound' },
   mic: { label: 'My microphone', values: [false, true], names: ['Muted', 'Open'], tab: 'sound' },
+  mimic: { label: 'The monster may copy my voice', values: [false, true], names: ['No', 'Yes'], tab: 'sound' },
   res: { label: 'Sharpness (next launch)', values: [0.8, 1, 1.2], names: ['Fast', 'Standard', 'Sharp'], tab: 'sound' },
 };
-const DEF = { turn: 'snap45', jump: 1.15, stance: 0.5, vignette: 0, haptics: 1, horror: 1, flash: 1, blood: true, bright: 1, master: 0.75, music: 0.75, voice: 1, mic: true, res: 1, eye: 0, scale: 1 };
+const DEF = { turn: 'snap45', jump: 1.15, stance: 0.5, vignette: 0, haptics: 1, horror: 1, flash: 1, blood: true, bright: 1, master: 0.75, music: 0.75, voice: 1, mic: true, mimic: true, res: 1, eye: 0, scale: 1 };
 export const settings = { ...DEF };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage unavailable: defaults */ }
 for (const k in OPTIONS) if (!OPTIONS[k].values.includes(settings[k])) settings[k] = DEF[k];
