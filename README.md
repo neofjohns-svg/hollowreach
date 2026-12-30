@@ -67,6 +67,8 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `server/mimic.js`, `shared/lines.js`, `client/mimic.js` | The mimic: how it finds its way, moves like whoever it copies and picks what to say; which stretches of speech are worth repeating; how its skin comes off |
 | `shared/fitness.js`, `shared/maps/detail/fitness.js`, `client/fitness.js` | The gym off the lobby: treadmills that carry you, weights to lift and throw, a pull-up bar, and the scores. The server keeps one per room; whoever plays alone keeps their own |
 | `shared/maps/detail/showroom.js`, `client/showroom.js` | The showroom: a stand for everything in `SHOP`, laid out from the lists themselves, and the figures on them |
+| `client/shade.js` | Whatever it is that runs past in the forest |
+| `shared/ragdoll.js` | Somebody hit by a weight: how they fall, and lie |
 | `scripts/lurker.js`, `client/eerie.js` | Whoever stands at the edge of the fog while the lights are out, and the rest of horror mode: power cuts and noises. All of it is worked out on each headset by itself, so everybody has their own |
 | `shared/ape.js`, `client/ape.js` | The skeletons, and how they bend the skins |
 | `server/` | Rooms, round logic, movement and tag validation, voice relay, profiles |
@@ -107,3 +109,4 @@ The monster can send a mimic that repeats things players have said. This is what
 - The server keeps the marked phrases (at most ten per player, a few seconds each) in memory. Everything else is forgotten within seconds. Nothing is written to disk or sent anywhere but to players in the same room.
 - They are deleted at the end of the round, when the player leaves, when they are reported often enough to be silenced, and at once when they switch off "The monster may copy my voice" under Settings, Sound. With that off, or with voice chat off, nothing is kept in the first place.
 - Whoever has muted a player does not hear them from a mimic either.
+- If it stays silent: turn on voice chat on the web page before entering VR, talk for a bit in the lobby, and look at the room menu while exploring, which says how many things it can repeat.

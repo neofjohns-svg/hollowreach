@@ -12,6 +12,10 @@ export const READY = 2;
 export const roll = (b, level, dt) => { b.wait = Math.max(0, (b.wait || 0) - dt); if (!b.wait || SPEEDS[level] < b.v) b.v = ramp(b.v, level, dt); return b.v; };
 /** half: from the middle to where it touches the floor at either end; r: how thick it is there; load 0..1: how much it drags on the arm; two: takes both hands. */
 export const KINDS = { dumbbell: { half: 0.1, r: 0.07 }, kettlebell: { half: 0, r: 0.105 }, barbell: { half: 0.66, r: 0.2, two: true } };
+/** Being hit by a weight: from how fast (m/s), how long they are down in ms (a light one, and what a heavy one adds), and how long after getting up nobody can do it to them again. */
+export const FLOOR = { from: 1.9, light: 2200, heavy: 1700, mercy: 2500 };
+/** Does something on its way touch somebody? pts: points along it, r: how thick it is; head: where their eyes are. Gives how high up, 0 the belly to 1 the head, or -1. */
+export const strikes = (pts, r, head) => { const low = { x: head.x, y: head.y - 0.42, z: head.z }; for (const p of pts) { const q = onLine(p, low, head); if (dist(p, q) < r + 0.2) return clamp((q.y - low.y) / 0.42, 0, 1); } return -1; };
 export const GRASP = 0.25, BAR_REACH = 0.18;
 const RETURN = 45000, EMPTY = 12000, BREAK = 2500;
 
@@ -32,7 +36,7 @@ export const apply = (S, m) => {
 };
 
 export class Fitness {
-  constructor(F, say = () => {}) { this.F = F; this.say = say; this.s = blank(F); this.belts = F.belts.map(() => ({ v: 0, m: 0, by: -1, name: '', off: 0, empty: 0, told: 0, best: 0 })); this.items = F.items.map(() => ({ last: -1, away: false, at: 0, from: null, moving: false })); this.who = new Map(); }
+  constructor(F, say = () => {}) { this.F = F; this.say = say; this.s = blank(F); this.belts = F.belts.map(() => ({ v: 0, m: 0, by: -1, name: '', off: 0, empty: 0, told: 0, best: 0 })); this.items = F.items.map(() => ({ last: -1, away: false, at: 0, from: null, moving: false, hit: new Set() })); this.who = new Map(); this.down = new Map(); }
   tell(m) { apply(this.s, m); this.say(m); }
   all() { return { e: 'all', ...this.s }; }
   /** Somebody in the lobby is here now. */
@@ -58,19 +62,23 @@ export class Fitness {
   }
   home(i) { const f = this.F.items[i], q = this.items[i]; q.away = q.moving = false; q.last = -1; this.tell({ e: 'home', i, p: V(f), q: { ...f.q } }); }
   /** Whoever it is has gone: what they held falls. */
-  leave(slot, now) { const w = this.who.get(slot); this.s.items.forEach((it, i) => { if (it.by === slot) this.put(i, w ? this.held(w, it) : it.p, it.q, null, now); }); this.who.delete(slot); }
+  leave(slot, now) { const w = this.who.get(slot); this.s.items.forEach((it, i) => { if (it.by === slot) this.put(i, w ? this.held(w, it) : it.p, it.q, null, now); }); this.who.delete(slot); this.down.delete(slot); }
   held(w, it) { const [a, b] = w.hands; return it.hand === 2 ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: (a.z + b.z) / 2 } : V(w.hands[it.hand]); }
   put(i, p, q, vel, now) { const o = this.items[i]; o.at = now; o.from = V(p); o.moving = true; this.tell({ e: 'drop', i, p: tidy(p), q: tidy(q), vel: vel ? tidy(vel) : { x: 0, y: 0, z: 0 }, by: o.last }); }
   /** What a player asks for. Returns false if it cannot be. */
   ask(slot, d, now) {
-    const w = this.who.get(slot), i = d.i; if (!w || !Number.isInteger(i)) return false;
+    const w = this.who.get(slot), i = d.i; if (!w || !Number.isInteger(i)) return false; if (now < (this.down.get(slot) || 0) && d.a !== 'rest' && d.a !== 'hit') return d.a === 'take' && this.F.items[i] ? this.no(slot, i) : false; // flat on the floor
     if (d.a === 'belt') { const b = this.F.belts[i], S = this.s.belts[i]; if (!b || ![1, -1, 0].includes(d.d) || !w.hands.some((h) => dist(h, b.panel) < 0.9)) return false; const level = d.d ? clamp(S.level + d.d, 0, SPEEDS.length - 1) : 0; if (level !== S.level) { this.belts[i].empty = now; if (level > S.level) this.belts[i].wait = READY; this.tell({ e: 'belt', i, level, by: slot }); } return true; }
     const f = this.F.items[i], it = this.s.items[i], o = this.items[i]; if (!f) return false; const K = KINDS[f.kind];
     if (d.a === 'take') {
       if (it.by >= 0 || ![0, 1, 2].includes(d.hand) || (d.hand === 2) !== !!K.two || this.s.items.some((q) => q.by === slot && (q.hand === 2 || d.hand === 2 || q.hand === d.hand))) return this.no(slot, i); const slack = o.moving ? 4 : GRASP + 0.35; // still rolling, as far as we know: it could be some way off
-      if (!(d.hand === 2 ? w.hands : [w.hands[d.hand]]).every((h) => reachOf(h, it, f.kind) < slack)) return this.no(slot, i); o.last = slot; o.away = true; o.moving = false; o.at = now; w.lift.low = false; this.tell({ e: 'take', i, by: slot, hand: d.hand }); return true;
+      if (!(d.hand === 2 ? w.hands : [w.hands[d.hand]]).every((h) => reachOf(h, it, f.kind) < slack)) return this.no(slot, i); o.last = slot; o.away = true; o.moving = false; o.at = now; o.hit.clear(); w.lift.low = false; this.tell({ e: 'take', i, by: slot, hand: d.hand }); return true;
     }
     if (d.a === 'drop') { if (it.by !== slot) return false; const h = this.held(w, it), p = fine(d.p) && dist(d.p, h) < 0.7 ? V(d.p) : h; this.put(i, p, turn(d.q) || it.q, speed(d.vel), now); return true; }
+    if (d.a === 'hit') { // it struck somebody on its way. Whoever threw it says so; whether it can be so is for us to say
+      const v = this.who.get(d.slot), f0 = o.from, u = speed(d.vel); if (!v || d.slot === slot || !u || o.last !== slot || !o.moving || o.hit.has(d.slot) || now - o.at > 4000 || Math.hypot(u.x, u.y, u.z) < FLOOR.from * 0.9 || dist(v.head, f0) > 13 || now < (this.down.get(d.slot) ?? -1e9) + FLOOR.mercy) return false;
+      o.hit.add(d.slot); const ms = Math.round(FLOOR.light + FLOOR.heavy * f.load); this.down.set(d.slot, now + ms); this.s.items.forEach((q, k) => { if (q.by === d.slot) this.put(k, this.held(v, q), q.q, null, now); }); this.tell({ e: 'floor', i, slot: d.slot, by: slot, vel: tidy(u), high: clamp(+d.high || 0, 0, 1), ms }); return true;
+    }
     if (d.a === 'rest') { if (it.by >= 0 || o.last !== slot || !o.moving || !fine(d.p) || dist(d.p, o.from) > 16) return false; o.moving = false; o.at = now; this.tell({ e: 'rest', i, p: tidy(V(d.p)), q: tidy(turn(d.q) || it.q) }); return true; }
     return false;
   }

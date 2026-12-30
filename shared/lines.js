@@ -2,8 +2,8 @@
 // It goes by how speech sounds, not by what is said: it knows no words. The mimic (server/mimic.js) says these lines.
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, median = (l) => { const s = [...l].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 /** Frames are 20 ms. PAUSE: a gap between phrases; OVER: they have finished speaking. */
-export const PAUSE = 9, OVER = 20, SHORT = 0.42, LONG = 3.5, GOOD = 0.3;
-const RATE = 8000, HOP = 160, WIN = 240, LO = 19, HI = 114; // pitch between 70 and 420 Hz
+export const PAUSE = 9, OVER = 20, SHORT = 0.38, LONG = 3.5, GOOD = 0.12;
+const RATE = 8000, HOP = 160, WIN = 240, LO = 13, HI = 114; // pitch between 70 and 615 Hz: children, too
 
 export class LineSpotter {
   constructor(rate = 48000) { this.step = Math.round(rate / RATE); this.hist = new Float32Array(WIN + HI); this.floor = 0.004; this.usual = 0; this.n = 0; this.f = []; this.idle = 99; this.parts = []; this.open = -1; }
@@ -32,7 +32,7 @@ export class LineSpotter {
     const sung = on.filter((q) => q.sure > 0.6), voiced = sung.length / on.length, notes = sung.map((q) => 12 * Math.log2(q.hz / 100)), mid = median(notes), near = notes.filter((v) => Math.abs(v - mid) < 9), move = Math.sqrt(near.reduce((s, v) => s + (v - mid) ** 2, 0) / (near.length || 1)), wild = 1 - near.length / (notes.length || 1);
     let still = 0, run = 0; for (let i = 1; i < on.length; i++) { run = on[i].sure > 0.6 && Math.abs(12 * Math.log2(on[i].hz / (on[i - 1].hz || 1))) < 0.12 ? run + 1 : 0; still = Math.max(still, run); } // a held note: humming, a machine, a beep
     const l = on.map((q) => q.rms).sort((p, q) => p - q), loud = l[Math.floor(l.length * 0.85)], clip = on.filter((q) => q.top > 0.985).length / on.length, zs = on.map((q) => q.z), hiss = zs.reduce((s, v) => s + v, 0) / zs.length, tail = notes.slice(-7), before = notes.slice(-26, -7), rise = tail.length > 4 && before.length > 5 ? tail.slice(-4).reduce((s, v) => s + v, 0) / 4 - median(before) : 0;
-    const S = { len: smooth(0.36, 0.8, len) * (1 - 0.25 * smooth(1.6, 0.8, len)) * (1 - 0.8 * smooth(2.4, 3.6, len)), beat: beats < 2 ? 0.25 : smooth(1.2, 2.6, beats / len) * (1 - smooth(8.5, 12, beats / len)), voice: smooth(0.22, 0.46, voiced), tune: smooth(0.25, 0.8, move) * (1 - smooth(0.25, 0.6, wild)), still: 1 - smooth(14, 30, still), clear: smooth(2.6, 7, loud / this.floor) * (1 - smooth(0.02, 0.1, clip)), calm: (1 - 0.85 * smooth(1.7, 2.8, this.usual ? loud / this.usual : 1)) * (1 - 0.7 * smooth(0.3, 0.45, loud)), hiss: 1 - smooth(0.36, 0.5, hiss), high: 1 - smooth(18, 23, mid) };
+    const S = { len: smooth(0.3, 0.7, len) * (1 - 0.3 * smooth(1.5, 0.7, len)) * (1 - 0.8 * smooth(2.4, 3.6, len)), beat: beats < 2 ? 0.25 : smooth(1.2, 2.6, beats / len) * (1 - smooth(8.5, 12, beats / len)), voice: smooth(0.22, 0.46, voiced), tune: smooth(0.25, 0.8, move) * (1 - smooth(0.25, 0.6, wild)), still: 1 - smooth(14, 30, still), clear: smooth(2.6, 7, loud / this.floor) * (1 - smooth(0.02, 0.1, clip)), calm: (1 - 0.85 * smooth(1.7, 2.8, this.usual ? loud / this.usual : 1)) * (1 - 0.75 * smooth(0.36, 0.5, loud)), hiss: 1 - smooth(0.36, 0.5, hiss), high: 1 - smooth(28.5, 31, mid) };
     return { score: Object.values(S).reduce((p, v) => p * v, 1), ask: rise > -1 && before.length > 5, loud, S, beats, voiced, move, rise };
   }
 }

@@ -8,8 +8,8 @@ export const RULES = {
   // the Hush: grab with one hand, take the head off with the other
   grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, snapTwist: 1.3, bleedFor: 60, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
-  // the mimic: how long it has to be let near somebody (stay, within `near` metres; `away` breaks it off), how long it takes to tear its skin off (turn), and to drag them (at most). start: how far off it appears; life: when it gives up; slap: how fast a hand sees through it (m/s); slur: how slowly it says its last words
-  mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 50, near: 2.1, away: 2.9, stay: 3, turn: 2.3, drag: 7, slap: 2.4, slur: 36, lines: 10, tape: 9 },
+  // the mimic: how long it has to be let near somebody (stay, within `near` metres; `away` breaks it off), how long it takes to tear its skin off (turn), and to drag them (at most). start: how far off it appears; life: when it gives up, and fades away (fade: over how long); slap: how fast a hand sees through it (m/s); slur: how slowly it says its last words
+  mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 45, fade: 2.6, near: 2.1, away: 2.9, stay: 1, turn: 2.3, drag: 7, slap: 2.4, slur: 36, lines: 10, tape: 9 },
 };
 /** Once a minute of the hunt everybody shows through the walls, to everybody. 1 as it starts, fading to 0; 0 the rest of the time. Both ends work it out from the clock. */
 export const revealed = (now, huntAt) => { const t = (now - huntAt) / 1000; if (!(t >= RULES.revealEvery)) return 0; const s = t % RULES.revealEvery; return s < RULES.revealFor ? 1 - s / RULES.revealFor : 0; };

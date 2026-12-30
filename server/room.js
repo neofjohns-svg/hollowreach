@@ -102,7 +102,7 @@ export class Room {
       case 'grip': { const o = m.holding, k = o?.held.hand; if (!o || !m.body) return; o.held.part = Object.hasOwn(PULL, d.part) && !(o.gone & GONE[d.part]) ? d.part : undefined; o.held.q0 = wring(m.body.hands[k].q, m.body.hands[1 - k].q); this.emit({ e: 'grip', slot: o.slot, by: m.slot, part: o.held.part }); break; }
       case 'rip': this.tryRip(m, d.how); break;
       case 'mimic': this.sendMimic(m, d); break;
-      case 'echo': m.echo = d.v === true; if (!m.echo) m.tape.length = m.lines.length = 0; break; // may what they say be repeated? Nothing is kept until they say so, and nothing once they say no
+      case 'echo': m.echo = d.v === true; if (!m.echo) m.tape.length = m.lines.length = 0; this.send(m, { t: 'known', n: m.lines.length }); break; // may what they say be repeated? Nothing is kept until they say so, and nothing once they say no
       case 'line': this.keepLine(m, d); break;
       case 'drop': if (m.holding) this._letGo(m, d.vel); break;
       case 'toss': if (m.role === 'monster') this.emit({ e: 'toss', by: m.slot, hand: d.hand === 0 || d.hand === 1 ? d.hand : undefined, vel: cleanVel(d.vel) }); break;
@@ -149,13 +149,14 @@ export class Room {
     if (!m.echo || m.gagged || !Number.isInteger(d.a) || !Number.isInteger(d.b)) return; const n = (d.b - d.a) & 65535; if (n < 14 || n > 210) return; const pk = m.tape.filter((t) => ((t.s - d.a) & 65535) <= n); if (pk.length < n * 0.8) return; const heard = new Map(); for (const t of pk) for (const s of t.heard) heard.set(s, (heard.get(s) || 0) + 1);
     const near = this.monster?.body && m.body ? dist(this.monster.body.head.p, m.body.head.p) : 99, s = Math.max(0, Math.min(1, +d.s || 0)); m.lines.push({ pk: pk.map((t) => t.d), at: this.now, ask: d.q === true, s: s * (near < 9 ? 0.55 : 1) + (this.inRound ? 0.2 : 0), heard: new Set([...heard].filter(([, c]) => c > pk.length / 2).map(([k]) => k)), used: new Set(), times: 0 }); // said with the Hush at their heels: nobody says that calmly walking up
     if (m.lines.length > R.mimic.lines) m.lines.splice(m.lines.reduce((w, l, i, L) => (l.s - 0.25 * l.times + i * 0.02 < L[w].s - 0.25 * L[w].times + w * 0.02 ? i : w), 0), 1);
+    this.send(m, { t: 'known', n: m.lines.length });
   }
   /** What the mimic says next: something of theirs that this one has not just heard. */
   lineFor(copy, prey, ask, not) {
-    const now = this.now, self = copy === prey; let best = null, bs = -9; for (const l of copy.lines || []) { if (l === not || l.used.has(prey.slot) || (!self && l.heard.has(prey.slot) && now - l.at < 25000)) continue; const v = l.s + (l.ask === ask ? 0.45 : 0) - (!self && l.heard.has(prey.slot) ? 0.35 : 0) - 0.3 * l.times + randomInt(100) / 400; if (v > bs) { bs = v; best = l; } } return best;
+    const now = this.now, self = copy === prey; let best = null, bs = -9; for (const l of copy.lines || []) { if (l === not || (!self && l.heard.has(prey.slot) && now - l.at < 25000)) continue; const v = l.s + (l.ask === ask ? 0.45 : 0) - (!self && l.heard.has(prey.slot) ? 0.35 : 0) - 0.3 * l.times - (l.used.has(prey.slot) ? 0.6 : 0) + randomInt(100) / 400; if (v > bs) { bs = v; best = l; } } return best;
   }
   /** Watch how they move, for whoever may have to look like them. */
-  study(m, now) { if (this.atHome(m) && this.fit.beltUnder(m.body.head.p) >= 0) return; /* running on the spot is no way to stand about */ const p = m.body.head.p, h = m.v.w.sphereCast(p, 0.1, { x: 0, y: -1.6, z: 0 }); (m.habits ??= new Habits()).add(m.body, m.fists, m.flags, now, h ? h.t * 1.6 + 0.1 : 0); }
+  study(m, now) { if (this.atHome(m) && (this.fit.beltUnder(m.body.head.p) >= 0 || now < (this.fit.down.get(m.slot) || 0))) return; /* running on the spot is no way to stand about */ const p = m.body.head.p, h = m.v.w.sphereCast(p, 0.1, { x: 0, y: -1.6, z: 0 }); (m.habits ??= new Habits()).add(m.body, m.fists, m.flags, now, h ? h.t * 1.6 + 0.1 : 0); }
 
   // ---------------------------------------------------------------- round flow
   tick(dt) {
@@ -178,7 +179,7 @@ export class Room {
   }
   toLobby() {
     this.phase = 'lobby'; this.obj = null; this.dummies = null; this.votes.clear(); this.mode = ''; this.setMap('gym'); this.waitSince = this.now; for (const m of this.all) if (!m.connected) this.remove(m);
-    this.all.forEach((m, i) => { m.lines.length = 0; m.habits = null; m.role = 'runner'; m.alive = true; m.escaped = false; m.ready = false; this.spawn(m, this.map.spawns[i % this.map.spawns.length]); }); this.sync();
+    this.all.forEach((m, i) => { m.lines.length = 0; this.send(m, { t: 'known', n: 0 }); m.habits = null; m.role = 'runner'; m.alive = true; m.escaped = false; m.ready = false; this.spawn(m, this.map.spawns[i % this.map.spawns.length]); }); this.sync();
   }
   startRound() {
     const now = this.now, tally = this.tally(), top = Math.max(0, ...Object.values(tally)); const best = MAP_IDS.filter((k) => (tally[k] || 0) === top), id = pick(best), eager = (this.scary()[id] || 0) * 2 - (tally[id] || 0); this.mode = tally[id] && (eager > 0 || (eager === 0 && pick([true, false]))) ? 'horror' : ''; this.setMap(id); // more want it than do not; a tie is a coin toss
@@ -195,7 +196,7 @@ export class Room {
   sendObj(to) { const o = { t: 'obj', ...this.obj, relays: this.obj.relays.map((r) => ({ i: r.i, p: +r.p.toFixed(2) })) }; if (to) this.send(to, o); else for (const m of this.all) this.send(m, o); this.objDirty = false; this.objSent = this.now; }
 
   tickRound(dt, now) {
-    this._tickHold(now); this._tickBleed(now); this.mimic?.tick(dt, now); for (const m of this.all) if (m.role === 'ghost' && !m.out && now >= m.benchAt) { this._bench(m); this.sync(); } // a moment to see what became of them first
+    this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); for (const m of this.all) if (m.role === 'ghost' && !m.out && now >= m.benchAt) { this._bench(m); this.sync(); } // a moment to see what became of them first
     const O = this.obj, runners = this.runnersAlive().filter((m) => !m.held), H = this.map;
     for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt;
     // relays: lay a hand on the pad
@@ -220,6 +221,8 @@ export class Room {
   _ghost(m) { this._dropCell(m); m.alive = false; m.role = 'ghost'; m.bleedAt = 0; m.benchAt = this.now + R.benchAfter * 1000 * (this.srv.fast ? 0.3 : 1); this.send(m, { t: 'ghost' }); }
 
   // ---------------------------------------------------------------- the mimic
+  /** Whatever goes wrong with it, the game goes on without it. */
+  haunt(dt, now) { const M = this.mimic; if (!M) return; try { M.tick(dt, now); } catch (e) { this.srv.log(`mimic: ${e.stack || e}`); try { M.end('lost'); } catch { this.mimic = null; } } }
   /** Everybody the mimic has to fool, or can go after. */
   watchers() { return [...this.runnersAlive(), ...(this.dummies ? this.dummies.m.values() : [])].filter((m) => m.alive && m.connected && m.body); }
   /** The Hush sends one out; or, when exploring, somebody asks for one to come after them. */
@@ -229,7 +232,7 @@ export class Room {
     if (!prey) return this.send(m, { t: 'mimic', st: 'nobody', ready: m.mimicAt }); const real = (q) => q !== prey && q.body && q.connected, T = prey.body.head.p;
     // whose skin: somebody still running, best of all with something to say, and not standing next to them. Else somebody who is dead; else their own. In practice, one's own
     const rank = (q) => (q.lines.length ? 5 : 0) + Math.min(3, q.lines.length) + Math.min(12, dist(q.body.head.p, T)) * 0.5 + randomInt(100) / 100, pick1 = (l) => l.sort((a, b) => rank(b) - rank(a))[0]; let copy = pick1(this.all.filter((q) => real(q) && q.role === 'runner' && q.alive)) || pick1(this.all.filter((q) => real(q) && q.role === 'ghost')); if (!copy) copy = this.members.has(prey.slot) ? prey : m;
-    const lair = this.monster ? null : [...this.map.monsterSpawns].sort((a, b) => dist(b, T) - dist(a, T))[0]; m.mimicAt = Infinity; this.mimicFor = m; this.mimic = new Mimic(this, me ? this.monster : m, copy, prey, { lair, card: { name: copy.profile.name, level: this.srv.level(copy.profile), hush: this.srv.hush(copy.profile), look: { ...copy.profile.loadout } } }); this.send(m, { t: 'mimic', st: 'out', as: copy.profile.name, to: prey.profile?.name || prey.name, me, ready: -1 });
+    const lair = this.monster ? null : [...this.map.monsterSpawns].sort((a, b) => dist(b, T) - dist(a, T))[0]; m.mimicAt = Infinity; this.mimicFor = m; this.mimic = new Mimic(this, me ? this.monster : m, copy, prey, { lair, card: { name: copy.profile.name, level: this.srv.level(copy.profile), hush: this.srv.hush(copy.profile), look: { ...copy.profile.loadout } } }); this.send(m, { t: 'mimic', st: 'out', as: copy.profile.name, to: prey.profile?.name || prey.name, me, lines: copy.lines.length, ready: -1 });
   }
   /** Tell whoever sent it how it is going. */
   whisper(st) { const m = this.mimicFor, M = this.mimic; if (m && M) this.send(m, { t: 'mimic', st, as: M.card.name, to: M.prey.profile?.name || M.prey.name, me: !M.owner || M.prey === m, ready: -1 }); }
@@ -282,7 +285,7 @@ export class Room {
     this.emit({ e: 'free', slot: o.slot, by: by.slot }); this.sync();
   }
   tickExplore(dt, now) {
-    this._tickHold(now); this._tickBleed(now); this.mimic?.tick(dt, now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
+    this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
     if (this.dummies && this.dummies.tick(dt, now, this.monster?.body?.head.p)) this.sync();
   }
   _checkEnd(now = this.now) {

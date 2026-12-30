@@ -54,7 +54,7 @@ export const dynMat = new THREE.ShaderMaterial({
     bool fur=kind>.5&&kind<1.5,dry=kind>3.5&&kind<4.5; vF=vec3(fuv,fur?(iGore<-.5?2.:1.):kind>4.5&&kind<5.5?.4:0.); vC=fur||dry?color*iTint:color; vE=0.; if(kind>5.5){ vC=color*iFlame.rgb; vE=.25; } if(kind>1.5&&kind<2.5){ vC=iFlame.rgb*iFlame.a*color; vE=1.; } vG=vec2(iGore<-.5?iGore+2.:iGore,dry||kind>5.5?iFlame.a:kind>2.5&&kind<3.5?1.:0.);
     vL=uAmb*(1.5+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vC,vL,vW,vN,vP,vF; varying float vE; flat varying vec2 vG; ${FRAG}${MIRF}
-  void main(){ glass(); vec3 c=vC; if(vE<.5){ float wet=vG.y; vec3 n=normalize(vN),hot=vec3(0.); if(vE>.1){ float r=1.-abs(dot(n,normalize(uEye-vW))); hot=c*vec3(.86,1.,.96)*wet*(.45+.8*r*r); wet=.12; }
+  void main(){ glass(); if(vG.x<0.&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<-vG.x*2.75) discard; vec3 c=vC; if(vE<.5){ float wet=vG.y; vec3 n=normalize(vN),hot=vec3(0.); if(vE>.1){ float r=1.-abs(dot(n,normalize(uEye-vW))); hot=c*vec3(.86,1.,.96)*wet*(.45+.8*r*r); wet=.12; }
       if(vF.z>.1){ vec2 T=texture(uTex,vec3(vF.xy,21.)).rg; float f=T.r*5.13; if(vF.z>1.5){ float g=1.-smoothstep(.002,.02,T.g),e=1.-smoothstep(.0,.085,T.g),b=.85+.25*sin(uTime*1.7+vP.y*14.+vP.x*9.); hot=b*(c*c*.16*e+c*g*(.55+.3*g)); c=vec3(.026,.021,.021)*(.35+f); } else c*=mix(1.,.22+.78*f,vF.z); }
       if(vG.x>.01){ vec3 q=vP*31.; float b=.5+.5*sin(q.x*1.7+2.*sin(q.y*1.3+1.))*sin(q.y*1.1+2.*sin(q.z*1.9))+.18*sin(q.z*4.1+q.x*3.7); b=smoothstep(1.-vG.x,1.18-vG.x,b); c=mix(c,vec3(.17,.003,.006),b); wet=max(wet,b*.8); }
       vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); c*=l;
@@ -76,7 +76,7 @@ const SLEEVE = `
 `;
 /** Gorillas: one skin over a skeleton. Each gorilla has a row in uBones: ten 3x4 matrices, then its colours. col.a: 0 plain, 1 fur or skin, up to 2 inside of the mouth, 4 wet, 6 glowing.
  *  bi.w is the distance to the edge of bare skin, nrm.w how open the spot is. vF.w says what is missing, in bits: 1 the head, 2 the right arm, 4 the left, 8 the chest, 16 everything below the waist. OWN draws arms only. What is left out shrinks to a point inside, which closes the hole.
- *  x = texel 47: neck drawn thin, neck split, 1 while an arm or the waist is being pulled, and how much of its skin has been torn off, 0..1, from the crown down (2 more: it always shows through walls); then texel 44 holds: waist drawn thin, waist split, right shoulder split, left. Bone 10 is where the hips have been dragged to. */
+ *  x = texel 47: neck drawn thin, neck split, 1 while an arm or the waist is being pulled, and how much of its skin has been torn off, 0..1, from the crown down (2 more: it always shows through walls; below nothing: how far it has faded away); then texel 44 holds: waist drawn thin, waist split, right shoulder split, left. Bone 10 is where the hips have been dragged to. */
 export const apeMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; flat varying float vY; ${HEAD}${MIRV}
 ${SKIN}#ifdef OWN
@@ -127,7 +127,8 @@ ${SKIN}#ifdef OWN
 #ifdef OWN
  varying float vUp;
 #endif
-  void main(){ glass();${SLEEVE} vec3 c=vC,n=normalize(vN),v=normalize(uEye-vW),hot=vec3(0.); float wet=0.,sheen=0.,k=vS.z; if(k>5.){ gl_FragColor=finish(c*vF.rgb,vW); }
+  void main(){ glass();${SLEEVE} float left=1.; if(vY<0.){ float g=.3*nz(vec3(vP.xy*2.3+vP.z*1.3,4.))+.7*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(g<-vY*1.03) discard; left=1.+vY*.55; } // fading away: every other point of it, then nearly all
+    vec3 c=vC*left,n=normalize(vN),v=normalize(uEye-vW),hot=vec3(0.); float wet=0.,sheen=0.,k=vS.z; if(k>5.){ gl_FragColor=finish(c*vF.rgb*left,vW); }
     else { if(k>3.) wet=1.; else if(k>.5){ vec3 b=abs(vQ)+.09*sin(vP.yzx*vec3(211.,157.,173.)+vP.zxy*97.),P=vP*3.9,X=dFdx(P),Y=dFdy(P); vec2 u=P.xy,ux=X.xy,uy=Y.xy; if(b.y*.86>max(b.x,b.z)){ u=P.xz+.71; ux=X.xz; uy=Y.xz; } else if(b.x>b.z){ u=P.zy+.37; ux=X.zy; uy=Y.zy; } vec2 T=textureGrad(uTex,vec3(u,21.),ux,uy).rg; float f=T.r*5.13;
         float ao=vS.y*vS.y,s=smoothstep(-.0035,.0035,vS.x+(f-1.)*.0042),face=step(-.175,vP.y)*step(vP.z,-.045); vec3 paint=texture(uTex,vec3(vP.xy/.26+.5,22.)).rgb,skin=mix(vC*(.7+.3*f)*(.3+.7*ao),paint*vec3(1.05,.985,.95),face*(1.-clamp(k-1.,0.,1.)));
         vec3 fur; if(vT.w<-.5){ float g=1.-smoothstep(.002,.02,T.g),e=1.-smoothstep(.0,.085,T.g),q=.85+.25*sin(uTime*1.7+vP.y*14.+vP.x*9.); hot=(1.-s)*q*(vT.rgb*vT.rgb*.16*e+vT.rgb*g*(.55+.3*g)); fur=vec3(.026,.021,.021)*(.35+f); } else fur=vT.rgb*(.22+.78*f); fur*=.24+.76*ao;
@@ -143,7 +144,7 @@ ${SKIN}#ifdef OWN
       if(bareness>.3&&k>3.1&&vP.y>-.02){ float q=length(vec2(abs(vP.x)-.0405,vP.y-.0165)),b=smoothstep(.3,.45,bareness); vec3 e=mix(vec3(.012),vec3(.8,.76,.68),smoothstep(.0035,.005,q)); e=mix(e,vec3(.4,.03,.02),smoothstep(.0125,.0205,q)*.8); c=mix(c,e,b); hot+=b*e*.22; } // nothing left to blink with
       float gore=vT.w<-.5?vT.w+2.:vT.w; if(gore>.01&&k<3.){ float b=1.55*texture(uTex,vec3(vP.xy*1.3+vP.z*vec2(.9,.4),4.)).g+.5*texture(uTex,vec3(vP.zy*2.9+vP.x,4.)).g+.3; b=clamp(b,0.,1.); b=smoothstep(.95-gore,1.1-gore,b); float h=texture(uTex,vec3(vP.xy*3.9+vP.z,21.)).r*5.13; c=mix(c,vec3(.15,.003,.005)*(.45+.55*h),b*.94); wet=max(wet,b*(.18+.2*clamp(h,0.,1.5))); sheen*=1.-b; }
       vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); float r=1.-max(dot(n,v),0.); c=c*l+(vT.rgb*.3+.012)*l*r*r*r*sheen;
-      if(wet>0.){ vec3 t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*vec3(1.,.82,.8); } gl_FragColor=finish(c+hot,vW); }
+      if(wet>0.){ vec3 t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*vec3(1.,.82,.8); } gl_FragColor=finish((c+hot)*left,vW); }
   #include <colorspace_fragment>
   }`,
 });

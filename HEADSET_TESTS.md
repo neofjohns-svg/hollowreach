@@ -24,7 +24,11 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Horror mode on the laboratory, mines, shopping centre and forest: 72 FPS holds, the fog suits each map, relays and exits can still be found
 - [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (eleven kinds of footsteps, then crawling overhead, scratching, knocking, a slam, dragging, a music box, a phone, groaning, static, whispers, and each map's own)
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance
+- [ ] A dumbbell thrown at a friend knocks them out for two or three seconds. For the one who is hit: startling, not sickening (the view drops and stays level); getting up is smooth and movement is normal at once. For the thrower: hits land where they looked like landing
+- [ ] The forest runner (Dark Forest, horror): a glimpse and no more; the footsteps come from where it is and are frighteningly loud, but not painful
+- [ ] A mimic that catches nobody fades away after 45 seconds, smoothly, in both eyes alike
 - [ ] The mimic, as its victim (Explore, as a runner, then Send a mimic after me in the menu): at first glance it passes for a player; it can be slapped or walked away from; the transformation is frightening and not laggy; being dragged is bearable for people who get queasy (the view narrows)
+- [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
 - [ ] The mimic, with friends who talk: the lines it picks sound natural in a real room with real microphones, and come from the right direction
 - [ ] The mimic, as the Hush: B sends it, you can follow it through the walls, and there is time to grab whoever it brings
 - [ ] The gym in the lobby. Treadmill: the buttons take one tap each, two seconds to get ready, running at the belt's speed keeps you in place, standing still carries you off the back without making you queasy; both are at a good height for somebody sitting down

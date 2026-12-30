@@ -1,5 +1,5 @@
 // The weights room as the player sees and feels it: belts that carry you, iron you can pick up and throw, a bar to hang from, and the screens. What is so for everyone is worked out in shared/fitness.js.
-import * as THREE from 'three'; import { Fitness, SPEEDS, KINDS, GRASP, BAR_REACH, READY, roll, onLine, ends, reachOf, fresh, apply } from '../shared/fitness.js'; import { clamp, dist } from '../shared/math.js'; import { MASK_RUNNER } from '../shared/collision.js';
+import * as THREE from 'three'; import { Fitness, SPEEDS, KINDS, GRASP, BAR_REACH, READY, roll, onLine, ends, reachOf, fresh, apply, strikes, FLOOR } from '../shared/fitness.js'; import { clamp, dist } from '../shared/math.js'; import { MASK_RUNNER } from '../shared/collision.js';
 const V = (p) => new THREE.Vector3(p.x, p.y, p.z), QT = (q) => new THREE.Quaternion(q.x, q.y, q.z, q.w), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), FONT = '"Trebuchet MS","Segoe UI",system-ui,sans-serif', SLATS = 13, NOBODY = -1;
 /** Where the buttons are on a console, as shares of its width and height from the top left: less, stop, more. */
 export const KEYS = [{ d: -1, x: 0.17, label: '–' }, { d: 0, x: 0.5, label: 'STOP' }, { d: 1, x: 0.83, label: '+' }], KEY = { y: 0.78, w: 0.29, h: 0.36 };
@@ -32,8 +32,9 @@ export class Weights {
     if (this.core) this.s = this.core.s; else apply(this.s, m);
     if (m.e === 'all' || m.e === 'score') this.scores++; if (m.e === 'all') { this.items.forEach((q, i) => this.settle(q, this.s.items[i])); this.belts.forEach((b, i) => { b.level = this.s.belts[i].level; b.v = SPEEDS[b.level] || 0; b.wait = 0; b.m = this.s.belts[i].m; }); }
     else if (m.e === 'belt') { const b = this.belts[m.i]; if (m.level > slow) b.wait = READY; b.level = m.level; if (m.by !== NOBODY) S.play('click', this.F.belts[m.i].panel, { vol: 0.8, rate: m.level ? 1 : 0.7 }); } else if (m.e === 'run') this.belts[m.i].m = m.m;
-    else if (m.e === 'take') { x.fly = false; S.play('metal', x.p, { vol: 0.25, rate: 1.3 }); } else if (m.e === 'drop') { x.p.copy(m.p); x.q.copy(m.q); x.vel.copy(m.vel); x.fly = true; x.age = x.calm = 0; x.to = null; }
+    else if (m.e === 'take') { x.fly = false; S.play('metal', x.p, { vol: 0.25, rate: 1.3 }); } else if (m.e === 'drop') { x.p.copy(m.p); x.q.copy(m.q); x.vel.copy(m.vel); x.fly = true; x.age = x.calm = 0; x.to = x.mine = null; }
     else if (m.e === 'rest') { if (x.fly) { x.fly = false; x.to = { p: V(m.p), q: QT(m.q) }; } else this.settle(x, m); } else if (m.e === 'home') { this.settle(x, m); S.play('metal', x.p, { vol: 0.3, ref: 1 }); }
+    else if (m.e === 'floor') { if (m.by !== this.you && x.fly) x.vel.multiplyScalar(-0.3); this.app.floor(m, x); }
     else if (m.e === 'score' && m.k !== 'run') { const at = m.k === 'pull' ? this.F.board : this.app.self?.head.p; S.play('bell', at, { vol: 0.5, ref: 2.5, rate: m.top && m.v.n > 1 ? 1.26 : 1 }); }
   }
   /** Fingers as they are: whatever holds something is shut. */
@@ -58,13 +59,13 @@ export class Weights {
     const A = this.app, F = this.F, you = this.you, H = self.hands.map((h) => h.p), near = [null, null];
     F.belts.forEach((b, i) => { const B = this.belts[i], P = b.panel; B.lit = Math.max(0, B.lit - dt); for (const h of [0, 1]) { const o = { x: H[h].x - P.x, y: H[h].y - P.y, z: H[h].z - P.z }, dot = (n) => o.x * n.x + o.y * n.y + o.z * n.z, out = dot(P.n), u = 0.5 + dot(P.right) / P.w, v = 0.5 - dot(P.up) / P.h, on = out > -0.08 && out < 0.105 && Math.abs(v - KEY.y) < KEY.h / 2 + 0.06 ? KEYS.findIndex((k) => Math.abs(u - k.x) < KEY.w / 2 + 0.02) : -1; B.down ??= [-1, -1]; if (on >= 0 && B.down[h] < 0) { B.key = on; B.lit = 0.22; this.ask({ a: 'belt', i, d: KEYS[on].d }); A.buzz(h, 0.6, 30); } if (on >= 0 || out > 0.15 || out < -0.08 || Math.abs(v - KEY.y) > 0.4) B.down[h] = on; } });
     for (const h of [0, 1]) {
-      const edge = sq[h] && !this.was[h]; this.want[h] = edge ? 0.35 : sq[h] ? this.want[h] - dt : 0; const i = this.holding(h); if (i >= 0) { L.hands[h].carry = true; L.hands[h].load = this.items[i].f.load; continue; } L.hands[h].load = 0; if (this.hang[h]) { if (!sq[h] || !L.hands[h].hold) { L.release(h); this.hang[h] = false; } continue; }
+      const edge = sq[h] && !this.was[h]; this.want[h] = A.rag ? 0 : edge ? 0.35 : sq[h] ? this.want[h] - dt : 0; const i = this.holding(h); if (i >= 0) { L.hands[h].carry = true; L.hands[h].load = this.items[i].f.load; continue; } L.hands[h].load = 0; if (this.hang[h]) { if (!sq[h] || !L.hands[h].hold) { L.release(h); this.hang[h] = false; } continue; }
       const at = onLine(H[h], F.bar.a, F.bar.b), bar = dist(H[h], at) < BAR_REACH; let best = -1, bd = GRASP; this.items.forEach((x, k) => { if (this.s.items[k].by >= 0) return; const q = reachOf(H[h], x, x.kind); if (q < bd) { bd = q; best = k; } }); near[h] = bar ? 'bar' : best >= 0 ? best : null; if (near[h] !== null && near[h] !== this.near[h] && !sq[h]) A.buzz(h, 0.22, 12); // a tick for what the hand would close on
       if (this.want[h] <= 0) continue; if (bar) { L.grip(h, at); this.hang[h] = true; this.want[h] = 0; A.buzz(h, 0.6, 35); A.sound.play('metal', at, { vol: 0.35, rate: 1.1 }); } else if (best >= 0 && !KINDS[this.items[best].kind].two) this.take(best, h);
       else if (best >= 0) { const o = 1 - h; if (sq[o] && this.holding(o) < 0 && reachOf(H[o], this.items[best], 'barbell') < GRASP + 0.05) this.take(best, 2); else if (edge && !sq[o] && !this.told) { this.told = true; A.ui.toast('Both hands for the barbell', 2); } }
     } this.near = near;
     // open the hand, and it goes the way the hand was going
-    this.s.items.forEach((it, i) => { if (it.by !== you) return; const hs = it.hand === 2 ? [0, 1] : [it.hand]; if (hs.every((h) => sq[h])) return; const x = this.items[i], v = hs.map((h) => this.speed(h)).reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar((1 - 0.4 * x.f.load) / hs.length).clampLength(0, 7); x.vel.copy(v); x.fly = true; x.age = 0; const p = { x: x.p.x, y: x.p.y, z: x.p.z }, q = { x: x.q.x, y: x.q.y, z: x.q.z, w: x.q.w }; if (!this.core) Object.assign(it, { by: -1, p, q }); this.ask({ a: 'drop', i, p, q, vel: { x: v.x, y: v.y, z: v.z } }); for (const h of hs) { L.hands[h].carry = false; L.hands[h].load = 0; this.want[h] = 0; } });
+    this.s.items.forEach((it, i) => { if (it.by !== you) return; const hs = it.hand === 2 ? [0, 1] : [it.hand]; if (hs.every((h) => sq[h])) return; const x = this.items[i], v = hs.map((h) => this.speed(h)).reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar((1 - 0.4 * x.f.load) / hs.length).clampLength(0, 7); x.vel.copy(v); x.fly = true; x.age = 0; x.mine = new Set(); const p = { x: x.p.x, y: x.p.y, z: x.p.z }, q = { x: x.q.x, y: x.q.y, z: x.q.z, w: x.q.w }; if (!this.core) Object.assign(it, { by: -1, p, q }); this.ask({ a: 'drop', i, p, q, vel: { x: v.x, y: v.y, z: v.z } }); for (const h of hs) { L.hands[h].carry = false; L.hands[h].load = 0; this.want[h] = 0; } });
   }
   take(i, hand) { for (const h of hand === 2 ? [0, 1] : [hand]) { this.want[h] = 0; this.app.buzz(h, 0.35 + 0.5 * this.items[i].f.load, 40); } this.ask({ a: 'take', i, hand }); if (!this.core) Object.assign(this.s.items[i], { by: this.you, hand }); this.items[i].fly = false; }
   /** How fast a hand is going, over its last few frames. */
@@ -80,7 +81,7 @@ export class Weights {
     // loose: two ends that fall, bounce and roll
     x.age += dt; const W = A.loco.world, v = x.vel, n = Math.max(1, Math.ceil(dt / 0.016)), h = dt / n; for (let s = 0; s < n; s++) {
       v.y -= 9.81 * h; const d = v.clone().multiplyScalar(h); let best = null; for (const e of ends(x.p, x.q, K.half)) { const c = W.sphereCast(e, K.r, d, MASK_RUNNER); if (c && (!best || c.t < best.t)) best = { t: c.t, x: c.nx, y: c.ny, z: c.nz, snd: c.prim?.snd, flow: c.prim?.flow }; }
-      x.p.addScaledVector(d, best ? Math.max(0, best.t - 0.01) : 1); if (best) {
+      x.p.addScaledVector(d, best ? Math.max(0, best.t - 0.01) : 1); if (x.mine && v.length() > FLOOR.from) this.strike(x, i, v, K); if (best) {
         const into = v.x * best.x + v.y * best.y + v.z * best.z; if (into < -0.9) { const k = clamp(-into / 5, 0.12, 1), big = x.f.load; A.sound.play('clank', x.p, { vol: k * (0.55 + 0.6 * big), ref: 2 + 2 * big, rate: 1.35 - 0.6 * big + Math.random() * 0.08 }); if (big > 0.5 && k > 0.4) A.sound.play('thump', x.p, { vol: k * 0.7, ref: 3 }); if (self && x.p.distanceTo(self.head.p) < 2.5 && big > 0.4) for (const q of [0, 1]) A.buzz(q, k * 0.4, 40); }
         const e = -into > 0.9 ? 1.24 : 1; v.x -= into * e * best.x; v.y -= into * e * best.y; v.z -= into * e * best.z; const f = best.flow || STILL, g = Math.exp(-h * (best.y > 0.6 ? (x.kind === 'barbell' ? 2.2 : 5) : 1)); v.x = f.x + (v.x - f.x) * g; v.z = f.z + (v.z - f.z) * g;
         const on = v.clone().multiplyScalar(h * (1 - best.t)); let far = 1; for (const e of ends(x.p, x.q, K.half)) { const c = W.sphereCast(e, K.r * 0.99, on, MASK_RUNNER); if (c && c.t < far) far = c.t; } x.p.addScaledVector(on, Math.max(0, far - 0.01)); // what is left of this moment, along whatever it touched
@@ -91,6 +92,10 @@ export class Weights {
       if (K.half) { const P = ends(x.p, x.q, K.half), S = new THREE.Vector3(); for (const e of P) { const o = { ...e }; W.depenetrate(e, K.r * 0.98, MASK_RUNNER, 3); S.x += e.x - o.x; S.y += e.y - o.y; S.z += e.z - o.z; } x.p.addScaledVector(S.clampLength(0, 0.1), 0.6); } else W.depenetrate(x.p, K.r * 0.98, MASK_RUNNER, 3);
     }
     if (!W.inBounds(x.p) || x.age > 9) { v.set(0, 0, 0); } x.calm = v.lengthSq() < 0.012 && x.age > 0.25 ? (x.calm || 0) + dt : 0; if (x.age < 0.1 || !x.was) { x.was = x.p.clone(); x.wasAt = x.age; } else if (x.age - x.wasAt > 0.4) { if (x.age > 0.6 && x.was.distanceTo(x.p) < 0.006) x.calm = 1; x.was.copy(x.p); x.wasAt = x.age; } /* or propped against something, going nowhere */ if (x.calm > 0.3 || x.age > 9) { x.fly = false; x.calm = 0; const p = { x: x.p.x, y: x.p.y, z: x.p.z }, q = { x: x.q.x, y: x.q.y, z: x.q.z, w: x.q.w }; this.ask({ a: 'rest', i, p, q }); } // the server takes this only from whoever let go of it
+  }
+  /** Our own throw, on its way: does it catch anybody? */
+  strike(x, i, v, K) {
+    const A = this.app, pts = [...ends(x.p, x.q, K.half), x.p]; for (const s in A.peers) { const p = A.peers[s], w = A.who(+s); if (!p.cur || !w || x.mine.has(s) || A.limp(+s) || (w.role === 'ghost') !== !!w.out) continue; const high = strikes(pts, K.r, p.cur.head.p); if (high < 0) continue; x.mine.add(s); this.ask({ a: 'hit', i, slot: +s, vel: { x: v.x, y: v.y, z: v.z }, high }); v.multiplyScalar(-0.3); return; }
   }
   /** The screens, redrawn only when what they say has changed. */
   letter(dt) {
