@@ -44,17 +44,17 @@ export const worldMat = new THREE.ShaderMaterial({
 });
 worldMat.forceSinglePass = true;
 
-/** Lit, vertex-coloured, instanced material for avatars and interactive objects. Kinds: 0 fixed colour, 1 tinted, 2 glowing, 3 wet flesh, 4 blood that dries (iFlame.a = how wet), 5 skin. iGore below -0.5 = glowing veins, with the gore amount offset by 2. */
+/** Lit, vertex-coloured, instanced material for avatars and interactive objects. Kinds: 0 fixed colour, 1 tinted, 2 glowing, 3 wet flesh, 4 blood that dries (iFlame.a = how wet), 5 skin, 6 pale: lit like the rest, and faintly alight itself (iFlame.rgb fades all of it, iFlame.a is how alight). iGore below -0.5 = glowing veins, with the gore amount offset by 2. */
 export const dynMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec3 color; attribute float kind; attribute vec3 iTint; attribute vec4 iFlame; attribute float iGore; attribute vec2 fuv; uniform vec3 uAmb; varying vec3 vC,vL,vW,vN,vP,vF; varying float vE; flat varying vec2 vG; ${HEAD}${MIRV}
   void main(){ mat4 m=modelMatrix*instanceMatrix; vec4 w=m*vec4(position,1.); vW=w.xyz; vN=normalize(mat3(m)*normal); vP=position;
 #ifdef MIRROR
     vM=vW; vW.z=2.*uMirZ-vW.z; vN.z=-vN.z;
 #endif
-    bool fur=kind>.5&&kind<1.5,dry=kind>3.5&&kind<4.5; vF=vec3(fuv,fur?(iGore<-.5?2.:1.):kind>4.5?.4:0.); vC=fur||dry?color*iTint:color; vE=0.; if(kind>1.5&&kind<2.5){ vC=iFlame.rgb*iFlame.a*color; vE=1.; } vG=vec2(iGore<-.5?iGore+2.:iGore,dry?iFlame.a:kind>2.5&&kind<3.5?1.:0.);
+    bool fur=kind>.5&&kind<1.5,dry=kind>3.5&&kind<4.5; vF=vec3(fuv,fur?(iGore<-.5?2.:1.):kind>4.5&&kind<5.5?.4:0.); vC=fur||dry?color*iTint:color; vE=0.; if(kind>5.5){ vC=color*iFlame.rgb; vE=.25; } if(kind>1.5&&kind<2.5){ vC=iFlame.rgb*iFlame.a*color; vE=1.; } vG=vec2(iGore<-.5?iGore+2.:iGore,dry||kind>5.5?iFlame.a:kind>2.5&&kind<3.5?1.:0.);
     vL=uAmb*(1.5+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vC,vL,vW,vN,vP,vF; varying float vE; flat varying vec2 vG; ${FRAG}${MIRF}
-  void main(){ glass(); vec3 c=vC; if(vE<.5){ float wet=vG.y; vec3 n=normalize(vN),hot=vec3(0.);
+  void main(){ glass(); vec3 c=vC; if(vE<.5){ float wet=vG.y; vec3 n=normalize(vN),hot=vec3(0.); if(vE>.1){ float r=1.-abs(dot(n,normalize(uEye-vW))); hot=c*vec3(.86,1.,.96)*wet*(.45+.8*r*r); wet=.12; }
       if(vF.z>.1){ vec2 T=texture(uTex,vec3(vF.xy,21.)).rg; float f=T.r*5.13; if(vF.z>1.5){ float g=1.-smoothstep(.002,.02,T.g),e=1.-smoothstep(.0,.085,T.g),b=.85+.25*sin(uTime*1.7+vP.y*14.+vP.x*9.); hot=b*(c*c*.16*e+c*g*(.55+.3*g)); c=vec3(.026,.021,.021)*(.35+f); } else c*=mix(1.,.22+.78*f,vF.z); }
       if(vG.x>.01){ vec3 q=vP*31.; float b=.5+.5*sin(q.x*1.7+2.*sin(q.y*1.3+1.))*sin(q.y*1.1+2.*sin(q.z*1.9))+.18*sin(q.z*4.1+q.x*3.7); b=smoothstep(1.-vG.x,1.18-vG.x,b); c=mix(c,vec3(.17,.003,.006),b); wet=max(wet,b*.8); }
       vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); c*=l;

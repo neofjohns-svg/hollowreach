@@ -14,8 +14,8 @@ export const mains = (now, flash, horror) => {
   const c = flash && horror ? powerCut(now) : null; if (!c) return 1; const low = horror === 2 ? 0 : 0.015, left = c.len - c.t; if (flash === 1) return 1 - (1 - low) * Math.min(clamp(c.t / 1.3), clamp(left / 1.6));
   return (c.t < 0.7 || left < 0.9) && hash(Math.floor(now / 110)) > 0.5 ? 0.85 : low;
 };
-/** The face of the one who stands there: no more than a paleness in the dark. */
-const FACE = [0.5, 0.52, 0.47];
+/** Where it stands, as a share of how far one can see: just inside the edge of the fog. Come nearer than NEAR and it draws back into the dark; by GONE there is nothing left of it. */
+const EDGE = [0.74, 0.93], NEAR = 0.68, GONE = 0.5, GLOW = 0.55; // GLOW: how much of it shows without any light at all
 export class Eerie {
   constructor(app) { this.app = app; this.reset(); }
   reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 0; this.cue = true; this.noise = 4 + Math.random() * 5; this.steps = null; this.queue = []; this.heard = []; this.copy = null; this.idle = 9; this.app.level.power = 1; this.app.sound?.duck(1); }
@@ -27,21 +27,21 @@ export class Eerie {
   }
   /** Can the player see from their eye to someone's chest at a spot? */
   clear(eye, p) { const d = { x: p.x - eye.x, y: (p.y || 0) + 1.5 - eye.y, z: p.z - eye.z }, hit = this.app.loco.world.sphereCast(eye, 0.05, d, MASK_RUNNER); return !hit || hit.t > 0.96; }
-  /** Only while the power is out, and gone before it is back. */
+  /** Only while the power is out, and gone before it is back. Everybody has their own: where, when and how tall is left to chance on each headset, and nobody else is told. */
   stand(dt, eye, fwd, threat, h, cut) {
-    if (!cut || cut.len - cut.t < 1) { this.who = null; this.cue = true; return; } if (this.cue) { this.cue = false; this.next = 2.5 + Math.random() * (h === 2 ? 3 : 7) - cut.t; }
+    const left = cut ? cut.len - cut.t : 0; if (left < 1) { this.who = null; this.cue = true; return; } if (this.cue) { this.cue = false; this.next = 2.5 + Math.random() * (h === 2 ? 2.5 : 5) - cut.t; }
     const W = this.who; if (W) {
-      const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; W.seen += look > 0.94 ? dt : 0; W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
-      if (d < Math.max(3.6, this.see * 0.36) || W.seen > 2.4 || threat > 0.5) { this.who = null; this.next = (h === 2 ? 4 : 7) + Math.random() * 5; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } return; }
-      if (W.age > 11 || W.lost > 0.6) { this.who = null; this.next = 2 + Math.random() * 3; return; }
-      this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz), 1, FACE, Math.min(1, W.age * 1.2) * Math.min(1, cut.len - cut.t)); return;
+      const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), far = d / this.see, look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; W.seen += look > 0.94 ? dt : 0; W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
+      if (!W.off && (far < NEAR || W.seen > 2.8 || threat > 0.5)) { W.off = true; if (look > 0.6 && threat <= 0.5) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } } // walked up to, or stared at
+      if (W.age > 11 || W.lost > 0.6) W.off = true; W.k = clamp(W.k + dt * (W.off ? -2.6 : 1.1)); const k = W.k * W.k * (3 - 2 * W.k) * clamp((far - GONE) / (NEAR - GONE)) * Math.min(1, left - 1); if (W.off && (W.k <= 0 || k <= 0) || far > 1.15) { this.who = null; this.next = (h === 2 ? 1.8 : 4) + Math.random() * 3.5; return; }
+      if (k > 0) this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz) + W.turn + 0.05 * Math.sin(W.age * 0.7 + W.turn * 9), [W.wide, W.tall, W.wide], [k, k, k], GLOW * k); return;
     }
-    if ((this.next -= dt) > 0 || threat > 0.3) return; this.next = 0.6; const p = this.place(eye, fwd); if (p) this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0 };
+    if ((this.next -= dt) > 0 || threat > 0.3 || left < 3.5) return; this.next = 0.35; const p = this.place(eye, fwd); if (p) this.who = { x: p.x, y: p.y, z: p.z, age: 0, seen: 0, lost: 0, k: 0, off: false, turn: R(-0.22, 0.22), tall: R(0.95, 1.1), wide: R(0.94, 1.05) };
   }
-  /** Somewhere to stand near the limit of sight, where the fog leaves only a shape: in a doorway if there is one, else on any clear bit of floor. */
+  /** Somewhere to stand at the edge of the fog, where there is only just a shape: now and then in a doorway, else on any clear bit of floor. */
   place(eye, fwd) {
-    const lo = Math.max(4.3, this.see * 0.5), hi = Math.max(6.2, this.see * 0.86), D = this.app.map.doorways, W = this.app.loco.world; if (D && Math.abs(eye.y - 1) <= 2) { const at = D.filter((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz); return d > lo && d < hi && (dx * fwd.x + dz * fwd.z) / d > 0.6; }).sort(() => Math.random() - 0.5).slice(0, 6).find((p) => this.clear(eye, p)); if (at) return at; }
-    for (let k = 0; k < 16; k++) { const q = spot(eye, fwd, R(lo, hi), R(-0.85, 0.85), 0.5), d = { x: q.x - eye.x, y: q.y - eye.y, z: q.z - eye.z }; if (W.sphereCast(eye, 0.25, d, MASK_RUNNER)) continue; const g = W.sphereCast(q, 0.06, { x: 0, y: -4.5, z: 0 }, MASK_RUNNER); if (!g || g.ny < 0.8) continue; const p = { x: q.x, y: q.y - 4.5 * g.t - 0.06, z: q.z }; if (W.sphereCast({ x: p.x, y: p.y + 0.45, z: p.z }, 0.2, { x: 0, y: 1.6, z: 0 }, MASK_RUNNER) || !this.clear(eye, p)) continue; return p; }
+    const lo = this.see * EDGE[0], hi = this.see * EDGE[1], D = this.app.map.doorways, W = this.app.loco.world, free = (p) => [0.5, 1, 1.7].every((h) => W.distance({ x: p.x, y: p.y + h, z: p.z }, 1, MASK_RUNNER) > 0.24), room = (p) => free(p) && !W.sphereCast({ x: p.x, y: p.y + 0.45, z: p.z }, 0.2, { x: 0, y: 1.95, z: 0 }, MASK_RUNNER); if (D && Math.abs(eye.y - 1) <= 2) { const at = D.filter((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, d = Math.hypot(dx, dz); return d > lo && d < hi && (dx * fwd.x + dz * fwd.z) / d > 0.6; }).sort(() => Math.random() - 0.5).slice(0, 6).map((p) => { const dx = p.x - eye.x, dz = p.z - eye.z, l = Math.hypot(dx, dz), k = R(0.4, Math.max(0.45, Math.min(1.5, this.see * 0.97 - l))) / l, s = R(-0.55, 0.55) / l; return { x: p.x + dx * k - dz * s, y: p.y || 0, z: p.z + dz * k + dx * s }; }).find((p) => free(p) && this.clear(eye, p)); if (at && Math.random() < 0.4) return at; } // a step or two behind the frame, looking through; not always, or two people side by side would share one
+    for (let k = 0; k < 24; k++) { const q = spot(eye, fwd, R(lo, hi), R(-0.85, 0.85), 0.5), d = { x: q.x - eye.x, y: q.y - eye.y, z: q.z - eye.z }; if (W.sphereCast(eye, 0.25, d, MASK_RUNNER)) continue; const g = W.sphereCast(q, 0.06, { x: 0, y: -4.5, z: 0 }, MASK_RUNNER); if (!g || g.ny < 0.8) continue; const p = { x: q.x, y: q.y - 4.5 * g.t - 0.06, z: q.z }; if (!room(p) || !this.clear(eye, p)) continue; return p; }
     return null;
   }
   /** The player put a hand down. If something is copying them, it takes a step too, a moment later. */
