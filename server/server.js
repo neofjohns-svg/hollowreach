@@ -1,6 +1,6 @@
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { Room } from './room.js'; import { Profiles } from './profiles.js';
+import { Room } from './room.js'; import { waysIn } from './ways.js'; import { Profiles } from './profiles.js';
 import { RULES, levelFor, hushLevel, randomName } from '../shared/rules.js'; import { VERSION, MSG_POSE, MSG_VOICE, decodePose } from '../shared/protocol.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.bin': 'application/octet-stream', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -20,6 +20,7 @@ class Conn {
 export function createServer({ dataDir = null, dist = null, tls = null, fast = 0, log = () => {}, maxPerIp = 24, pickMonster = null /* tests only */ } = {}) {
   const srv = { rooms: new Map(), conns: new Set(), profiles: new Profiles(dataDir), stats: { rejected: 0, reasons: {}, grabRejected: 0, ripRejected: 0 }, fast, log, pickMonster, t0: Date.now(), now: () => Date.now() - srv.t0, level: (p) => levelFor(p.xp), hush: (p) => hushLevel(p.hush), report(r) { log('report ' + JSON.stringify(r)); if (dataDir) fs.appendFile(path.join(dataDir, 'reports.jsonl'), JSON.stringify(r) + '\n', () => {}); } };
 
+  if (dist) waysIn(dist);
   let build; try { build = JSON.parse(fs.readFileSync(path.join(dist, 'build.json'), 'utf8')).build; } catch { /* tests run without a client build */ }
   const handler = (req, res) => {
     let p; try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch { res.writeHead(400).end(); return; }

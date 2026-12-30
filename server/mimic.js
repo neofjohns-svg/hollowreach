@@ -1,6 +1,6 @@
 // The mimic: something the Hush sends that looks, moves and talks like one of the runners. It finds somebody who is alone, comes up to them as a friend would, and stands by them. Whoever lets it stay is dragged to the Hush.
 // How it moves is how the one it copies has been moving: their own arm strokes, their own fidgeting (Habits, Puppet). What it says they have said themselves (see shared/lines.js; the room keeps the sound).
-import { randomInt } from 'node:crypto'; import { Nav } from '../shared/nav.js'; import { staticWorld } from '../shared/maps/index.js'; import { RULES } from '../shared/rules.js'; import { F_GROUND, F_LTOUCH, F_RTOUCH, F_LIGHT } from '../shared/protocol.js'; import { dist, clamp } from '../shared/math.js';
+import { randomInt } from 'node:crypto'; import { waysOf } from './ways.js'; import { staticWorld } from '../shared/maps/index.js'; import { RULES } from '../shared/rules.js'; import { F_GROUND, F_LTOUCH, F_RTOUCH, F_LIGHT } from '../shared/protocol.js'; import { dist, clamp } from '../shared/math.js';
 const R = RULES.mimic, EYE = 0.5, rnd = () => randomInt(1e6) / 1e6, flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), smooth = (t) => t * t * (3 - 2 * t);
 const mul = (a, b) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z }), Q = (yaw) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }), yawOf = (q) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), norm = (q) => { const l = Math.hypot(q.x, q.y, q.z, q.w) || 1; return { x: q.x / l, y: q.y / l, z: q.z / l, w: q.w / l }; };
 const lerp = (a, b, t) => a + (b - a) * t, slerp = (a, b, t) => { const s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1; return norm({ x: lerp(a.x, b.x * s, t), y: lerp(a.y, b.y * s, t), z: lerp(a.z, b.z * s, t), w: lerp(a.w, b.w * s, t) }); }, mix = (a, b, t) => ({ h: lerp(a.h, b.h, t), a: a.a.map((v, i) => lerp(v, b.a[i], t)), q: slerp(a.q, b.q, t), f: t < 0.5 ? a.f : b.f, g: t < 0.5 ? a.g : b.g, hq: a.hq.map((q, i) => slerp(q, b.hq[i], t)) });
@@ -35,36 +35,17 @@ export class Puppet {
   }
 }
 
-const navs = new Map(), navFor = (id) => { let n = navs.get(id); if (!n) { n = new Nav(staticWorld(id), { radius: 0.2, reach: 1.5 }); n.floor = new Int8Array(n.state.length); navs.set(id, n); } return n; };
-/** Is there a floor to stand on under this spot? */
-const floored = (n, i) => { if (!n.floor[i]) { const h = n.world.sphereCast(n.at(i), 0.12, { x: 0, y: -0.78, z: 0 }); n.floor[i] = h && h.ny > 0.6 ? 1 : -1; } return n.floor[i] > 0; };
-/** A search that can be put down and picked up again: a few steps every tick, so that the game never waits for it. goal(point, index, how far) ends it; hint(point) is a lower bound on what is left. */
-export class Search {
-  constructor(id, from, goal, { hint = () => 0, max = 26000 } = {}) { const n = (this.n = navFor(id)); this.goal = goal; this.hint = hint; this.max = max; this.g = new Map(); this.prev = new Map(); this.h = []; this.done = false; this.path = null; this.seen = 0; const s = n.nearest(from, 3); if (s < 0) { this.done = true; return; } this.g.set(s, 0); this.push(hint(n.at(s)), s); }
-  push(f, i) { const h = this.h; let k = h.length; h.push([f, i]); while (k) { const p = (k - 1) >> 1; if (h[p][0] <= h[k][0]) break; [h[p], h[k]] = [h[k], h[p]]; k = p; } }
-  pop() { const h = this.h, top = h[0], last = h.pop(); if (h.length) { h[0] = last; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= h.length) break; if (c + 1 < h.length && h[c + 1][0] < h[c][0]) c++; if (h[k][0] <= h[c][0]) break; [h[k], h[c]] = [h[c], h[k]]; k = c; } } return top; }
-  trace(i) { const out = []; for (;;) { const p = this.n.at(i); p.floor = floored(this.n, i); out.push(p); const q = this.prev.get(i); if (q === undefined) break; i = q; } return out.reverse(); }
-  /** Goes on for so many milliseconds. True when there is nothing more to do; `path` is then the way, or null. */
-  step(ms) {
-    const n = this.n, [, ny, nz] = n.n, nyz = ny * nz, till = performance.now() + ms; let count = 0; while (!this.done && (++count % 8 || performance.now() < till)) {
-      if (!this.h.length || ++this.seen > this.max) { this.done = true; break; } const [f, i] = this.pop(), g = this.g.get(i), p = n.at(i); if (f > g + this.hint(p) + 1e-6) continue; if (this.goal(p, i, g)) { this.path = this.trace(i); this.done = true; break; }
-      const go = (j, c) => { const k = g + c * (floored(n, j) ? 1 : 3.2), was = this.g.get(j); if (was !== undefined && was <= k) return; this.g.set(j, k); this.prev.set(j, i); this.push(k + this.hint(n.at(j)), j); }, X = n.ok(i + nyz), x = n.ok(i - nyz), Z = n.ok(i + 1), z = n.ok(i - 1); if (X) go(i + nyz, 0.5); if (x) go(i - nyz, 0.5); if (Z) go(i + 1, 0.5); if (z) go(i - 1, 0.5);
-      for (const [a, b, j] of [[X, Z, i + nyz + 1], [X, z, i + nyz - 1], [x, Z, i - nyz + 1], [x, z, i - nyz - 1]]) if (a && b && n.ok(j)) go(j, 0.7071); if (n.ok(i + nz)) go(i + nz, 0.8); if (n.ok(i - nz)) go(i - nz, 0.55);
-    } return this.done;
-  }
-}
-
 export class Mimic {
   /** owner: the Hush, or null when somebody practises; copy: whose skin; prey: who it is after; card: how the copied one is listed. */
   constructor(room, owner, copy, prey, { card, lair } = {}) {
     Object.assign(this, { room, owner, copy, prey, lair, slot: R.slot, role: 'runner', alive: true, connected: true, held: null, gone: 0, holding: null, grabAt: 0, st: 'seek', at: room.now, since: room.now, near: 0, v: 0, yaw: 0, body: null, fists: 0, flags: 0, said: 0, talk: null, lastLine: null, trail: [], way: [], k: 0, stuck: 0 });
-    this.card = card; this.w = staticWorld(room.mapId); this.puppet = new Puppet(copy.habits?.clips()); const H = room.map.meta.horror, sight = room.mode === 'horror' && H ? H.far[0] + 2 : 1e9, eyes = room.watchers().map((m) => ({ p: m.body.head.p, yaw: yawOf(m.body.head.q) })), from = prey.body.head.p; let spare = null, sd = 0, n = 0;
+    this.card = card; this.w = staticWorld(room.mapId); this.puppet = new Puppet(copy.habits?.clips()); const H = room.map.meta.horror, sight = room.mode === 'horror' && H ? H.far[0] + 2 : 1e9, eyes = room.watchers().map((m) => ({ p: m.body.head.p, yaw: yawOf(m.body.head.q) })), from = prey.body.head.p; let spare = null, sd = 0;
     // out from the prey, until there is a corner nobody can see behind
-    this.search = new Search(room.mapId, from, (p, i, g) => {
-      if (g < R.start[0] || !floored(this.search.n, i)) return false; if (g > R.start[1]) return true; const d = dist(p, from); if (d < 6.5 || ++n % 3) return false; const top = { x: p.x, y: p.y + 0.15, z: p.z };
-      if (eyes.every((e) => { const l = dist(e.p, p); return l > sight || !!this.w.sphereCast(e.p, 0.02, { x: top.x - e.p.x, y: top.y - e.p.y, z: top.z - e.p.z }); })) return true;
-      const back = Math.min(...eyes.map((e) => Math.abs(wrap(Math.atan2(e.p.x - p.x, e.p.z - p.z) - e.yaw)))) * Math.min(1, d / 14); if (back > sd) { sd = back; spare = i; } return false; // failing that, behind everybody's back
-    }, { max: 9000 }); this.spare = () => (sd > 1.35 ? spare : null);
+    const W = (this.ways = waysOf(room.mapId)), all = W.find(W.doors(from), (k, g) => {
+      const p = W.p[k]; if (g < R.start[0] || !p.floor) return false; if (g > R.start[1]) return true; const d = dist(p, from); if (d < 6.5) return false; const y = p.y + 0.15;
+      if (eyes.every((e) => dist(e.p, p) > sight || !!this.w.sphereCast(e.p, 0.02, { x: p.x - e.p.x, y: y - e.p.y, z: p.z - e.p.z }))) return true;
+      const back = Math.min(...eyes.map((e) => Math.abs(wrap(Math.atan2(e.p.x - p.x, e.p.z - p.z) - e.yaw)))) * Math.min(1, d / 14); if (back > sd) { sd = back; spare = k; } return false; // failing that, behind everybody's back
+    }), end = all?.at(-1), far = all && dist(W.p[end], from) > 6.5 && eyes.every((e) => dist(e.p, W.p[end]) > sight || !!this.w.sphereCast(e.p, 0.02, { x: W.p[end].x - e.p.x, y: W.p[end].y + 0.15 - e.p.y, z: W.p[end].z - e.p.z })); this.start = far || spare === null || sd < 1.35 ? all : W.find(W.doors(from), (k) => k === spare);
   }
   /** As clients hear of it. */
   list() { return { ...this.card, slot: this.slot, role: 'runner', alive: true, on: true, bot: true, fake: { st: this.st, at: this.at, to: this.prey.slot } }; }
@@ -84,7 +65,7 @@ export class Mimic {
     if (this.st === 'come') this.come(dt, now, o, T); else if (this.st === 'turn') this.turn(dt, now, o); else if (this.st === 'drag') this.drag(dt, now, o);
   }
   seek(now) {
-    if (!this.search.step(R.think)) return; let P = this.search.path; if (!P && this.spare() !== null) P = this.search.trace(this.spare()); if (!P || P.length < 8) return this.end('nowhere'); this.way = [...P.reverse(), ...this.trail.slice(1)]; this.k = 1; this.pos = { ...this.way[0] }; const f = this.under(this.pos); if (f !== null) this.pos.y = f + EYE; const n = this.way[1]; this.yaw = Math.atan2(this.pos.x - n.x, this.pos.z - n.z); this.trail = [this.trail.at(-1)]; this.search = null; this.since = now; this.flags = this.copy.flags & F_LIGHT; this.state('come'); this.pose(0.03, 0); this.room.sync(); this.room.whisper('near');
+    const P = this.start && this.ways.walk(this.start); if (!P || P.length < 8) return this.end('nowhere'); this.way = [...P.reverse(), ...this.trail]; /* and the last step, to where they stand */ this.k = 1; this.pos = { ...this.way[0] }; const f = this.under(this.pos); if (f !== null) this.pos.y = f + EYE; const n = this.way[1]; this.yaw = Math.atan2(this.pos.x - n.x, this.pos.z - n.z); this.trail = [this.trail.at(-1)]; this.since = now; this.flags = this.copy.flags & F_LIGHT; this.state('come'); this.pose(0.03, 0); this.room.sync(); this.room.whisper('near');
   }
   /** Along the way at some speed, cutting corners where it can. Returns how far it got. */
   walk(dt, v) {
@@ -101,29 +82,28 @@ export class Mimic {
   come(dt, now, o, T) {
     if (now - this.since > R.life * 1000) return this.end('lost'); const p = this.pos, d = dist(p, T), sees = d < 14 && this.clear({ x: p.x, y: p.y + 0.1, z: p.z }, T, 0.04); if (this.trail.length > 1) { this.way.push(...this.trail.slice(1)); this.trail = [this.trail.at(-1)]; } // where they went, it goes
     const run = clamp(this.puppet.pace, 2.3, 3.3), by = sees && Math.abs(p.y - T.y) < 1.2 && d < 1.3; let want = by ? 0 : d > 6 ? run : d > 2.6 ? Math.min(run, 2.5) : 1.4; if (sees && !by && d < 5 && this.open(p, T)) { this.way = [{ ...p, floor: true }, { x: T.x, y: T.y, z: T.z, floor: true }]; this.k = 1; } this.v += clamp(want - this.v, -9 * dt, 5 * dt); if (this.v < 0.15 && by) this.v = 0;
-    const went = this.walk(dt, this.v); this.stuck = by || went > 0.2 * this.v * dt ? 0 : this.stuck + dt; if (this.stuck > 6 || d > 45) return this.end('lost'); if (by) this.face(Math.atan2(p.x - T.x, p.z - T.z), dt * 3.5); this.pose(dt, went > 0 ? this.v : 0, sees && d < 3.2 ? T : null);
+    const went = this.walk(dt, this.v); this.stuck = by || went > 0.2 * this.v * dt ? 0 : this.stuck + dt; if (this.stuck > 0.8 && now - (this.asked || 0) > 1600) { this.asked = now; const w = this.ways.route(p, T); if (w) { this.way = w; this.k = 1; this.trail = [this.trail.at(-1)]; } } /* that did not get it there: look again, from here */ if (this.stuck > 6 || d > 45) return this.end('lost'); if (by) this.face(Math.atan2(p.x - T.x, p.z - T.z), dt * 3.5); this.pose(dt, went > 0 ? this.v : 0, sees && d < 3.2 ? T : null);
     // something to say: from round the corner, and again once it is beside them
     if (now > this.said && !this.talk) { const close = d < 3; if (d < 12 && (close || !this.lastLine || sees)) { const l = this.room.lineFor(this.copy, o, !close, this.lastLine); this.said = now + 3200 + rnd() * 3500; if (l) { this.say(l); this.lastLine = l; } } }
     if (sees && d < R.near && Math.abs(p.y - T.y) < 1.2) this.near += dt; else if (d > R.away || !sees) this.near = Math.max(0, this.near - dt * 3); if (this.near >= R.stay) this.seize(now, o);
   }
   seize(now, o) {
-    this.state('turn'); this.talk = null; if (this.room.members.has(o.slot)) this.room._dropCell(o); this.holding = o; o.held = { by: this, hand: 0, at: now }; const T = o.body.head.p; this.yaw = Math.atan2(this.pos.x - T.x, this.pos.z - T.z); this.hold(0.02); if (this.lastLine) this.say(this.lastLine, R.slur); this.room.emit({ e: 'mimic', st: 'turn', slot: this.slot, to: o.slot, name: this.card.name, at: now }); this.room.sync(); this.room.whisper('turn'); this.aim(now);
+    this.state('turn'); this.talk = null; if (this.room.members.has(o.slot)) this.room._dropCell(o); this.holding = o; o.held = { by: this, hand: 0, at: now }; const T = o.body.head.p; this.yaw = Math.atan2(this.pos.x - T.x, this.pos.z - T.z); this.hold(0.02); if (this.lastLine) this.say(this.lastLine, R.slur); this.room.emit({ e: 'mimic', st: 'turn', slot: this.slot, to: o.slot, name: this.card.name, at: now }); this.room.sync(); this.room.whisper('turn');
   }
   /** The way to the Hush, from here. */
-  aim(now) { const to = this.owner?.body?.head.p || this.lair, reach = this.owner ? 1.5 : 0.8; this.goal = { ...to }; this.search = new Search(this.room.mapId, this.pos, (p) => dist(p, this.goal) < reach, { hint: (p) => dist(p, this.goal) * 1.25, max: 60000 }); this.aimed = now; }
+  aim(now) { this.goal = { ...(this.owner?.body?.head.p || this.lair) }; this.aimed = now; const w = this.ways.route(this.pos, this.goal); if (w) { this.way = w; this.k = 1; } this.lost = !w; }
   /** One hand at the throat, at arm's length: in front of it, or behind it as it goes. */
   hold(dt, back = false, v = 0) {
     this.pose(dt, v); const p = this.pos, f = this.under(p) ?? p.y - EYE, k = back ? -0.62 : 0.56, s = { x: -Math.sin(this.yaw) * k, y: 0, z: -Math.cos(this.yaw) * k }, h = this.w.sphereCast(p, 0.17, s), t = h ? Math.max(0.35, h.t) : 1; this.body.hands[0].p = { x: p.x + s.x * t, y: Math.max(f + 0.22, p.y - 0.24), z: p.z + s.z * t }; const o = this.holding; if (o?.body) this.room._carry(o, o.body);
   }
   /** Room for somebody to stand: p itself, moved off whatever it touches, or the nearest place there is. */
-  clearing(p) { const ok = () => this.w.distance(p, 0.6) > 0.19 && this.w.inBounds(p); if (ok()) return; this.w.depenetrate(p, 0.21); if (ok()) return; const n = navFor(this.room.mapId), i = n.nearest(p, 5); if (i >= 0) Object.assign(p, n.at(i)); }
-  turn(dt, now, o) { void o; this.hold(dt); this.search?.step(R.think * 1.5); if (now - this.at < R.turn * 1000 || (this.search && !this.search.done && now - this.at < R.turn * 1000 + 1500)) return; this.take(); this.state('drag'); this.since = now; this.room.emit({ e: 'mimic', st: 'drag', slot: this.slot, to: this.prey.slot, at: now }); this.room.sync(); }
-  take() { if (this.search?.done && this.search.path) { this.way = this.search.path; this.k = 1; this.lost = false; } else if (!this.search?.path) this.lost = true; this.search = null; }
-  drag(dt, now, o) {
-    const to = this.owner?.body?.head.p || this.lair; if (this.search) { if (this.search.step(R.think * 1.5)) this.take(); } else if (dist(to, this.goal) > 3 && now - this.aimed > 700) this.aim(now);
-    let left = 0; for (let i = this.k; i < this.way.length - 1 && left < 60; i++) left += flat(this.way[i], this.way[i + 1]); if (!this.v || now - this.at < 60) this.v = 3; this.v += clamp(clamp(5.5 + left * 0.28, 6.5, 12) - this.v, -14 * dt, 16 * dt); const went = this.walk(dt, this.v), there = dist(this.pos, to) < (this.owner ? 1.9 : 1.2); this.hold(dt, true, this.v); this.stuck = went > 0 ? 0 : this.stuck + dt;
-    if (!there && !(this.lost || now - this.at > R.drag * 1000 || this.stuck > 0.4)) return; // too far, or no way there on foot: the rest is dark, and then they are there
-    if (!there) { const n = navFor(this.room.mapId), i = n.nearest(to, 4), P = this.way.at(-1), q = i >= 0 ? n.at(i) : P; if (q) { this.pos = { ...q }; const f = this.under(this.pos); if (f !== null) this.pos.y = f + EYE; this.hold(dt, true, 0); } } this.room.whisper('here'); this.end('done'); void o;
+  clearing(p) { const ok = () => this.w.distance(p, 0.6) > 0.19 && this.w.inBounds(p); if (ok()) return; this.w.depenetrate(p, 0.21); if (ok()) return; const [q] = this.ways.doors(p); if (q) { const { x, y, z } = this.ways.p[q[0]]; Object.assign(p, { x, y, z }); } }
+  turn(dt, now) { this.hold(dt); if (now - this.at < R.turn * 1000) return; this.state('drag'); this.v = 3; this.aim(now); this.room.emit({ e: 'mimic', st: 'drag', slot: this.slot, to: this.prey.slot, at: now }); this.room.sync(); }
+  drag(dt, now) {
+    const to = this.owner?.body?.head.p || this.lair, gone = now - this.at; if (dist(to, this.goal) > 3 && now - this.aimed > 700) this.aim(now); let left = 0, last = this.way.length - 1; for (let i = this.k; i < last && left < 60; i++) left += flat(this.way[i], this.way[i + 1]);
+    if (gone > R.drag * 500 && left > 22 && !this.dark) { let l = 0; while (last > this.k && l < 11) { l += flat(this.way[last], this.way[last - 1]); last--; } this.dark = true; this.k = last; this.pos = { ...this.way[last] }; const f = this.under(this.pos); if (f !== null) this.pos.y = f + EYE; } // a long way still: the middle of it is dark
+    this.v += clamp(clamp(5.5 + left * 0.28, 6.5, 12) - this.v, -14 * dt, 16 * dt); const went = this.walk(dt, this.v), there = dist(this.pos, to) < (this.owner ? 1.9 : 1.2) || this.k >= this.way.length; this.hold(dt, true, this.v); this.stuck = went > 0 ? 0 : this.stuck + dt; if (!there && gone < R.drag * 1000 && !(gone > 1200 && (this.lost || this.stuck > 0.6))) return;
+    if (dist(this.pos, to) > 3.2) { const [q] = this.ways.doors(to); if (q) { const { x, y, z } = this.ways.p[q[0]]; this.pos = { x, y, z }; const f = this.under(this.pos); if (f !== null) this.pos.y = f + EYE; this.hold(dt, true, 0); } } this.room.whisper('here'); this.end('done');
   }
   /** A real friend does not mind a slap. A hand that comes down on it fast enough, and it is found out; once it has hold of somebody, only the others can still do that. */
   slapped(now) {

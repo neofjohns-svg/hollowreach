@@ -1,0 +1,45 @@
+// The ways through a map, worked out once, when the game is built: waypoints a couple of metres apart, and how to get from each to the next on hands or up a wall. Finding a route over them costs next to nothing, however small the server.
+import fs from 'node:fs'; import path from 'node:path'; import { Nav } from '../shared/nav.js'; import { staticWorld, getMap } from '../shared/maps/index.js'; import { dist } from '../shared/math.js';
+const GRID = { radius: 0.2, reach: 1.5 }, GAP = 1.8, HIGH = 2.4, FAR = 6.5, AIR = 3.2, MOST = 9;
+/** The fourteen steps from one voxel to the next: along, across, corner to corner, up and down. */
+const STEPS = [[1, 0, 0, 0.5], [-1, 0, 0, 0.5], [0, 0, 1, 0.5], [0, 0, -1, 0.5], [1, 0, 1, 0.7071], [1, 0, -1, 0.7071], [-1, 0, 1, 0.7071], [-1, 0, -1, 0.7071], [0, 1, 0, 0.7], [0, -1, 0, 0.7]], BACK = STEPS.map(([x, y, z]) => STEPS.findIndex((s) => s[0] === -x && s[1] === -y && s[2] === -z));
+
+class Heap { constructor() { this.h = []; } get size() { return this.h.length; } push(f, i) { const h = this.h; let k = h.length; h.push([f, i]); while (k) { const p = (k - 1) >> 1; if (h[p][0] <= h[k][0]) break; [h[p], h[k]] = [h[k], h[p]]; k = p; } } pop() { const h = this.h, top = h[0], last = h.pop(); if (h.length) { h[0] = last; let k = 0; for (;;) { let c = 2 * k + 1; if (c >= h.length) break; if (c + 1 < h.length && h[c + 1][0] < h[c][0]) c++; if (h[k][0] <= h[c][0]) break; [h[k], h[c]] = [h[c], h[k]]; k = c; } } return top; } }
+
+/** Slow: seconds. Gives a Buffer: how many waypoints and links, then the waypoints (voxel, whether there is floor under it), then the links (from, to, the steps between). */
+export function survey(id) {
+  const w = staticWorld(id), n = new Nav(w, GRID), [, ny, nz] = n.n, nyz = ny * nz, { order } = n.flood(getMap(id).spawns[0]), floor = new Int8Array(n.state.length), stands = (i) => { if (!floor[i]) { const h = w.sphereCast(n.at(i), 0.12, { x: 0, y: -0.78, z: 0 }); floor[i] = h && h.ny > 0.6 ? 1 : -1; } return floor[i] > 0; }, D = STEPS.map(([x, y, z]) => x * nyz + y * nz + z);
+  const P = [], at = new Map(), cell = new Map(), key = (p) => `${Math.floor(p.x / HIGH)},${Math.floor(p.y / HIGH)},${Math.floor(p.z / HIGH)}`; for (const ground of [true, false]) for (const i of order) { if (stands(i) !== ground) continue; const p = n.at(i), gap = ground ? GAP : HIGH; let near = false; for (let a = -1; a < 2 && !near; a++) for (let b = -1; b < 2 && !near; b++) for (let c = -1; c < 2 && !near; c++) for (const j of cell.get(key({ x: p.x + a * HIGH, y: p.y + b * HIGH, z: p.z + c * HIGH })) || []) { const q = P[j].p; if (dist(p, q) < gap && !w.sphereCast(p, 0.1, { x: q.x - p.x, y: q.y - p.y, z: q.z - p.z })) { near = true; break; } } if (near) continue; at.set(i, P.length); const k = key(p); (cell.get(k) || cell.set(k, []).get(k)).push(P.length); P.push({ i, p, ground }); }
+  const L = [], had = new Set(), club = P.map((_, k) => k), chief = (k) => { while (club[k] !== k) k = club[k] = club[club[k]]; return k; };
+  /** Out from a waypoint, as far as it takes to meet its neighbours; or, with `lone`, to meet anybody it is not yet joined up with. */
+  const visit = (a, far, most, lone) => {
+    const A = P[a], g = new Map([[A.i, 0]]), from = new Map(), H = new Heap(), done = new Set(); let met = 0; H.push(0, A.i); while (H.size && met < most) {
+      const [f, i] = H.pop(); if (done.has(i)) continue; done.add(i); const b = at.get(i); if (b !== undefined && b !== a && (!lone || chief(b) !== chief(a))) { met++; const k = Math.min(a, b) * 65536 + Math.max(a, b); if (!had.has(k)) { const s = []; for (let q = i; q !== A.i;) { const d = from.get(q); s.push(d | (stands(q) ? 128 : 0)); q -= D[d]; } if (s.length < 256) { had.add(k); L.push([a, b, s.reverse(), f]); club[chief(a)] = chief(b); } } continue; } /* what lies beyond it is its business */ if (f > far) break;
+      for (let d = 0; d < STEPS.length; d++) { const j = i + D[d]; if (done.has(j) || !n.ok(j)) continue; const S = STEPS[d]; if (S[0] && S[2] && !(n.ok(i + S[0] * nyz) && n.ok(i + S[2]))) continue; const c = f + S[3] * (stands(j) ? 1 : AIR); if (c < (g.get(j) ?? 1e9)) { g.set(j, c); from.set(j, d); H.push(c, j); } } } return met;
+  };
+  P.forEach((_, a) => visit(a, FAR, MOST)); for (let round = 0; round < 8; round++) { const size = new Map(); P.forEach((_, k) => size.set(chief(k), (size.get(chief(k)) || 0) + 1)); if (size.size < 2) break; const main = [...size].sort((x, y) => y[1] - x[1])[0][0], tried = new Set(); P.forEach((_, k) => { const c = chief(k); if (c === chief(main) || (tried.has(c) && k % 5)) return; tried.add(c); visit(k, 45, 1, true); }); }
+  const size = 12 + P.length * 5 + L.reduce((s, l) => s + 9 + l[2].length, 0), b = Buffer.alloc(size); b.write('WAYS', 0); b.writeUInt32LE(P.length, 4); b.writeUInt32LE(L.length, 8); let o = 12; for (const q of P) { b.writeUInt32LE(q.i, o); b[o + 4] = q.ground ? 1 : 0; o += 5; } for (const [x, y, s, c] of L) { b.writeUInt16LE(x, o); b.writeUInt16LE(y, o + 2); b.writeFloatLE(c, o + 4); b[o + 8] = s.length; o += 9; for (const v of s) b[o++] = v; } return b;
+}
+
+export class Ways {
+  constructor(id, b) {
+    this.w = staticWorld(id); const n = (this.n = new Nav(this.w, GRID)), P = (this.p = []), nP = b.readUInt32LE(4), nL = b.readUInt32LE(8); let o = 12; for (let k = 0; k < nP; k++) { P.push({ ...n.at(b.readUInt32LE(o)), i: b.readUInt32LE(o), floor: b[o + 4] === 1, to: [] }); o += 5; } this.cell = new Map(); P.forEach((p, k) => { const c = this.key(p, 0, 0, 0); (this.cell.get(c) || this.cell.set(c, []).get(c)).push(k); });
+    for (let k = 0; k < nL; k++) { const x = b.readUInt16LE(o), y = b.readUInt16LE(o + 2), c = b.readFloatLE(o + 4), l = b[o + 8], s = b.subarray(o + 9, o + 9 + l); o += 9 + l; P[x].to.push([y, c, s, false]); P[y].to.push([x, c, s, true]); }
+  }
+  key(p, a, b, c) { return (Math.floor(p.x / 3) + a + 500) * 1e6 + (Math.floor(p.y / 3) + b + 500) * 1e3 + Math.floor(p.z / 3) + c + 500; }
+  clear(a, b) { return !this.w.sphereCast(a, 0.1, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }); }
+  /** Waypoints somebody here could set out from: [waypoint, how far], nearest first. */
+  doors(p) { const l = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) for (const k of this.cell.get(this.key(p, a, b, c)) || []) l.push([k, dist(p, this.p[k])]); l.sort((x, y) => x[1] - y[1]); const seen = l.slice(0, 14).filter(([k]) => this.clear(p, this.p[k])).slice(0, 4); return seen.length ? seen : l.slice(0, 1); }
+  /** From one waypoint outwards or towards somewhere. goal(waypoint, how far) ends it. Gives the waypoints on the way, or null. */
+  find(starts, goal, hint = () => 0) { const g = new Map(), prev = new Map(), H = new Heap(), done = new Set(); for (const [k, d] of starts) { g.set(k, d); H.push(d + hint(this.p[k]), k); } while (H.size) { const [, k] = H.pop(); if (done.has(k)) continue; done.add(k); const c = g.get(k); if (goal(k, c)) { const out = [k]; for (let j = k; prev.has(j);) { j = prev.get(j); out.push(j); } return out.reverse(); } for (const [j, d] of this.p[k].to) if (!done.has(j) && c + d < (g.get(j) ?? 1e9)) { g.set(j, c + d); prev.set(j, k); H.push(c + d + hint(this.p[j]), j); } } return null; }
+  /** Every step of the way along some waypoints: points, each with whether there is floor under it. */
+  walk(l) { const [, ny, nz] = this.n.n, out = [], put = (i, floor) => out.push({ ...this.n.at(i), floor }); if (!l.length) return out; put(this.p[l[0]].i, this.p[l[0]].floor); for (let q = 1; q < l.length; q++) { const [, , s, back] = this.p[l[q - 1]].to.find((e) => e[0] === l[q]); let i = this.p[l[q - 1]].i; const n = s.length; for (let k = 0; k < n; k++) { const v = s[back ? n - 1 - k : k], S = STEPS[back ? BACK[v & 127] : v & 127]; i += S[0] * ny * nz + S[1] * nz + S[2]; put(i, back ? (k < n - 1 ? s[n - 2 - k] > 127 : this.p[l[q]].floor) : v > 127); } } return out; }
+  /** The way from a to within `near` of b. */
+  route(a, b, near = 1.5) { const ends = new Set(this.doors(b).map((e) => e[0])), l = this.find(this.doors(a), (k) => ends.has(k) || dist(this.p[k], b) < near * 0.6, (p) => dist(p, b) * 1.6); return l && [{ ...a, floor: true }, ...this.walk(l), { ...b, floor: true }]; }
+}
+
+let from = null; const known = new Map(), file = (dir, id) => path.join(dir, `ways-${id}.bin`);
+/** Where the build left them. Read in ahead of time, one map after another. */
+export function waysIn(dir) { from = dir; let k = 0; for (const id of ['lab', 'mines', 'mall', 'forest', 'backrooms']) { if (fs.existsSync(file(dir, id))) setTimeout(() => waysOf(id), 1500 + 900 * k++).unref(); } } // only read, never worked out: that would hold everybody up
+/** The ways through a map. Without a build to read them from, they are worked out on the spot, which takes seconds. */
+export function waysOf(id) { let W = known.get(id); if (!W) { let b = null; try { if (from) b = fs.readFileSync(file(from, id)); } catch { /* not built */ } known.set(id, (W = new Ways(id, b || survey(id)))); } return W; }
