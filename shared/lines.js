@@ -17,7 +17,7 @@ export class LineSpotter {
     if (this.open >= 0 && this.idle === PAUSE) { const end = i - PAUSE; if (end - this.open >= 3) this.parts.push([this.open, Math.min(i, end + 4)]); this.open = -1; }
     if (this.idle < OVER) return null; if (this.parts.length) return this.finish(); if (this.f.length > 60) this.f.splice(0, this.f.length - 4); return null;
   }
-  finish() { const P = this.parts, F = this.f.slice(P[0][0], P.at(-1)[1] + 1).filter((q) => q.sent >= 0), out = this.choose(); if (F.length > 10) this.over = { from: F[0].sent, to: F.at(-1).sent }; this.parts = []; this.f.splice(0, this.f.length - 4); return out; }
+  finish() { const P = this.parts, F = this.f.slice(P[0][0], P.at(-1)[1] + 1).filter((q) => q.sent >= 0), out = ((this.last = null), this.choose()); if (F.length > 10) this.over = { from: F[0].sent, to: F.at(-1).sent, ask: !!this.last?.ask }; this.parts = []; this.f.splice(0, this.f.length - 4); return out; }
   /** Fundamental of the last 30 ms by autocorrelation: [Hz, how sure 0..1]. */
   pitch() { const H = this.hist, o = H.length - WIN; let e0 = 0; for (let i = 0; i < WIN; i++) e0 += H[o + i] ** 2; if (e0 < 1e-7) return [0, 0]; let best = 0, at = 0; const R = (this.R ??= new Float32Array(HI + 1)); for (let l = LO; l <= HI; l++) { let s = 0, e = 0; for (let i = 0; i < WIN; i += 2) { const a = H[o + i], b = H[o + i - l]; s += a * b; e += b * b; } R[l] = (4 * s) / (e0 + 2 * e + 1e-9); if (R[l] > best) { best = R[l]; at = l; } } for (let l = LO + 1; l < at; l++) if (R[l] > best * 0.9 && R[l] >= R[l - 1] && R[l] >= R[l + 1]) { at = l; break; } return at ? [RATE / at, Math.min(1, best)] : [0, 0]; } // the shortest period that will do, or it lands an octave low
   /** Of everything said in one breath: the best run of whole phrases. */

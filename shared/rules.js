@@ -22,7 +22,7 @@ export const RULES = {
   // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise
   shift: { show: 18, cooldown: 15, again: 0.9 },
   // the mimic: how long it has to be let near somebody (stay, within `near` metres; `away` breaks it off), how long it takes to tear its skin off (turn), and to drag them (at most). start: how far off it appears; life: when it gives up, and fades away (fade: over how long); slap: how fast a hand sees through it (m/s); slur: how slowly it says its last words
-  mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 45, fade: 2.6, near: 2.1, away: 2.9, stay: 1, turn: 4.15, drag: 7, slap: 2.4, slur: 36, lines: 10, made: 14, tape: 12 },
+  mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 45, fade: 2.6, near: 2.1, away: 2.9, stay: 1, turn: 4.15, drag: 7, slap: 2.4, slur: 36, lines: 80, made: 48, stale: 45000, tape: 12 },
 };
 /** Once a minute of the hunt everybody shows through the walls, to everybody. 1 as it starts, fading to 0; 0 the rest of the time. Both ends work it out from the clock. */
 export const revealed = (now, huntAt) => { const t = (now - huntAt) / 1000; if (!(t >= RULES.revealEvery)) return 0; const s = t % RULES.revealEvery; return s < RULES.revealFor ? 1 - s / RULES.revealFor : 0; };

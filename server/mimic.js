@@ -1,6 +1,6 @@
 // The mimic: something the Hush sends that looks, moves and talks like one of the runners. It finds somebody who is alone, comes up to them as a friend would, and stands by them. Whoever lets it stay is dragged to the Hush.
 // How it moves is how the one it copies has been moving: their own arm strokes, their own fidgeting (Habits, Puppet), and a head that turns as often, as far and as fast as theirs (gaze.js). What it says is in their own voice: things they have said (shared/lines.js), and things they never did, put together from their words (client/album.js). It says what suits the moment, above all what might make somebody stop, and it answers.
-import { randomInt } from 'node:crypto'; import { waysOf } from './ways.js'; import { Gaze, manner } from './gaze.js'; import { staticWorld } from '../shared/maps/index.js'; import { RULES } from '../shared/rules.js'; import { F_GROUND, F_LTOUCH, F_RTOUCH, F_LIGHT } from '../shared/protocol.js'; import { dist, clamp } from '../shared/math.js'; import { MOMENTS, ANSWERS, ANYTHING } from '../shared/sense.js';
+import { randomInt } from 'node:crypto'; import { waysOf } from './ways.js'; import { Gaze, manner } from './gaze.js'; import { staticWorld } from '../shared/maps/index.js'; import { RULES } from '../shared/rules.js'; import { F_GROUND, F_LTOUCH, F_RTOUCH, F_LIGHT } from '../shared/protocol.js'; import { dist, clamp } from '../shared/math.js'; import { converse } from './talk.js';
 const R = RULES.mimic, EYE = 0.5, rnd = () => randomInt(1e6) / 1e6, flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), smooth = (t) => t * t * (3 - 2 * t);
 const mul = (a, b) => ({ x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w, w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z }), Q = (yaw) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }), yawOf = (q) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), norm = (q) => { const l = Math.hypot(q.x, q.y, q.z, q.w) || 1; return { x: q.x / l, y: q.y / l, z: q.z / l, w: q.w / l }; };
 const lerp = (a, b, t) => a + (b - a) * t, slerp = (a, b, t) => { const s = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w < 0 ? -1 : 1; return norm({ x: lerp(a.x, b.x * s, t), y: lerp(a.y, b.y * s, t), z: lerp(a.z, b.z * s, t), w: lerp(a.w, b.w * s, t) }); }, mix = (a, b, t) => ({ h: lerp(a.h, b.h, t), a: a.a.map((v, i) => lerp(v, b.a[i], t)), q: slerp(a.q, b.q, t), f: t < 0.5 ? a.f : b.f, g: t < 0.5 ? a.g : b.g, hq: a.hq.map((q, i) => slerp(q, b.hq[i], t)) });
@@ -35,7 +35,6 @@ export class Puppet {
   }
 }
 
-const REPLY = ['ok', 'me', 'what', 'hello', 'near', 'here', 'where', 'wait'];
 export class Mimic {
   /** owner: the Hush, or null when somebody practises; copy: whose skin; prey: who it is after; card: how the copied one is listed. */
   constructor(room, owner, copy, prey, { card, lair } = {}) {
@@ -152,12 +151,8 @@ export class Mimic {
     if (sees && d < R.near && Math.abs(p.y - T.y) < 1.2) this.near += dt; else if (d > R.away || !sees) this.near = Math.max(0, this.near - dt * 3); if (this.near >= R.stay) this.seize(now, o);
   }
   /** Something to say, if this is the time for it. They make off: it calls after them, at once. They have said something: it answers. Else every few seconds, whatever one says from round a corner, on seeing somebody, or beside them. */
-  talkTo(now, o, T, d, sees, by) {
-    const H = o.hist || [], b = H.at(-1), a = b && (H.findLast((h) => b.t - h.t >= 300) || H[0]), s = b ? (b.t - a.t) / 1000 : 0, q = s > 0.1 ? b.body.head.p : null, off = q ? ((q.x - a.body.head.p.x) * (T.x - this.pos.x) + (q.z - a.body.head.p.z) * (T.z - this.pos.z)) / s / Math.max(0.5, flat(T, this.pos)) : 0, flees = sees && d > 1.6 && d < 15 && off > 1.1, A = o.asked; let why = flees ? 'flee' : by || d < 3 ? 'near' : sees && d < 14 ? 'seen' : 'far', want = MOMENTS[why], due = now > this.said;
-    if (A && A.at !== this.answered && d < 14 && now - A.at < 3500 && ANSWERS[A.k] && !this.talk && now - (this.spokeAt || -1e9) > 1600) { this.wait ??= now + 350 + rnd() * 500; /* a moment to think; whoever goes on talking does not make it start again */ if (now < this.wait) return; this.wait = null; this.answered = A.at; why = 'answer'; want = ANSWERS[A.k]; due = true; } else if (o.spoke && !this.talk && d < 9 && now - o.spoke > 650 && now - o.spoke < 2600 && o.spoke !== this.replied && now - (this.spokeAt || -1e9) > 2200 && now - (A?.at ?? -1e9) > 2600) { this.replied = o.spoke; why = 'reply'; want = REPLY; due = true; } /* they said something, and nobody could make out what: a friend would still say something back */ else if (flees && now - (this.called || -1e9) > 3800 && now - (this.spokeAt || -1e9) > 1300) { due = true; this.called = now; }
-    if (!due || this.talk || d > (sees ? 15 : 19)) return; const say = (w) => this.room.lineFor(this.copy, o, w, this.lastLine, w === MOMENTS.far), quiet = now - (this.spokeAt || this.since); let l = say(want); if (!l && why === 'answer') { why = by || d < 3 ? 'near' : sees ? 'seen' : 'far'; l = say(MOMENTS[why]); } if (!l && (why !== 'near' || quiet > 4000) && quiet > 1500) l = say(ANYTHING); if (!l && (why === 'reply' || quiet > 3500)) l = say(null); /* better to repeat any odd thing they have said than to say nothing at all */
-    if (!l) { this.said = now + 500; return; } this.said = now + (why === 'flee' ? 2000 : why === 'far' ? 4200 : 2600) + rnd() * 3000; this.why = why; this.say(l); this.lastLine = l; this.spokeAt = now;
-  }
+  /** What to say, and when: server/talk.js. */
+  talkTo(now, o, T, d, sees, by) { converse(this, now, o, T, d, sees, by); }
   /** A spot some way along, to keep an eye on. */
   further() { const W = this.way, p = this.pos; let i = Math.min(this.k, W.length - 1); while (i < W.length - 1 && flat(p, W[i]) < 2.6 && Math.abs(W[i].y - p.y) < 1.6) i++; return W[i] || null; }
   /** Whoever else is here to be looked at. */
@@ -192,9 +187,10 @@ export class Mimic {
   }
 
   // ---------------------------------------------------------------- its voice
-  say(line, pace = 20) { this.talk = { line, i: 0, at: this.room.now, pace }; line.times++; line.used.add(this.prey.slot); }
+  /** The same line twice never sounds quite the same: a touch faster or slower. */
+  say(line, pace = line.times ? 20 / (0.965 + rnd() * 0.075) : 20) { this.talk = { line, i: 0, at: this.room.now, pace }; line.times++; line.used.set(this.prey.slot, this.room.now); }
   speak(now) {
-    const t = this.talk; if (!t) return; if (this.st === 'seek' || !this.body) return; while (t.i < t.line.pk.length && now - t.at >= t.i * t.pace) { const d = t.line.pk[t.i++], out = Buffer.allocUnsafe(d.length + 1); out[0] = 3; out[1] = this.slot; d.copy(out, 2, 1); for (const o of this.room.all) if (o.conn && o.body && o.role !== 'ghost' && !o.muted.has(this.copy.slot) && dist(o.body.head.p, this.body.head.p) < RULES.voiceRange) o.conn.bin(out); } if (t.i >= t.line.pk.length) { this.talk = null; }
+    const t = this.talk; if (!t) return; if (this.st === 'seek' || !this.body) return; while (t.i < t.line.pk.length && now - t.at >= t.i * t.pace) { const d = t.line.pk[t.i++], out = Buffer.allocUnsafe(d.length + 1); out[0] = 3; out[1] = this.slot; d.copy(out, 2, 1); for (const o of this.room.all) if (o.conn && o.body && o.role !== 'ghost' && !o.muted.has(this.copy.slot) && dist(o.body.head.p, this.body.head.p) < RULES.voiceRange) o.conn.bin(out); } if (t.i >= t.line.pk.length || now > (t.yield || Infinity)) this.talk = null;
   }
   /** why: done, found (somebody saw through it), lost (gave up), nowhere (never came), over (the round is). */
   end(why, by) {

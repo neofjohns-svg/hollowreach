@@ -47,6 +47,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Climbing does not get in the way of running along walls or squeezing through doors
 - [ ] Voice on a headset: Settings, Sound, voice check. Talk normally, then loudly: the level moves, the number of lines goes up, and what was understood is roughly what was said. Then have a mimic sent: it uses those lines, and says something back when spoken to. Frame rate stays at 72 while it listens (Quest 2)
 - [ ] The mimic's skin: the slow stretch is easy to see from where its victim stands, and the moment it comes off makes them jump
+- [ ] The mimic does not parrot (1.41.0): in Explore, talk for a minute or two, then have it sent after you. It never says what you said seconds ago; asked "where are you?" or "who is that?" it gives an answer that fits, about a second after you have finished; it lets you finish; the number of lines in the voice check goes past ten
 - [ ] The mimic's lines make sense where it says them; the made-up ones pass for the player they copy, at least for a second
 - [ ] The mimic climbs like somebody, not like a lift
 - [ ] The mimic's head: does it pass for a person looking about? It should glance at you and away, look up when you speak, and never just stare. Its name tag reads the same as your friend's
