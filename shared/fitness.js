@@ -13,7 +13,7 @@ export const roll = (b, level, dt) => { b.wait = Math.max(0, (b.wait || 0) - dt)
 /** half: from the middle to where it touches the floor at either end; r: how thick it is there; load 0..1: how much it drags on the arm; two: takes both hands. */
 export const KINDS = { dumbbell: { half: 0.1, r: 0.07 }, kettlebell: { half: 0, r: 0.105 }, barbell: { half: 0.66, r: 0.2, two: true } };
 /** Being hit by a weight: from how fast (m/s), how long they are down in ms (a light one, and what a heavy one adds), and how long after getting up nobody can do it to them again. */
-export const FLOOR = { from: 1.9, light: 2200, heavy: 1700, mercy: 2500 };
+export const FLOOR = { from: 1.9, light: 2900, heavy: 1300, mercy: 2500 };
 /** Does something on its way touch somebody? pts: points along it, r: how thick it is; head: where their eyes are. Gives how high up, 0 the belly to 1 the head, or -1. */
 export const strikes = (pts, r, head) => { const low = { x: head.x, y: head.y - 0.42, z: head.z }; for (const p of pts) { const q = onLine(p, low, head); if (dist(p, q) < r + 0.2) return clamp((q.y - low.y) / 0.42, 0, 1); } return -1; };
 export const GRASP = 0.25, BAR_REACH = 0.18;

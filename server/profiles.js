@@ -1,9 +1,9 @@
 // Persistent player profiles in one JSON file. Tokens are stored hashed; clients never write stats.
 // The free hosting this runs on forgets its files whenever it goes to sleep. So every player also keeps a sealed copy of their own profile, which they cannot alter, and hands it back when the server no longer knows them.
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SHOP, DEFAULT_LOADOUT, KILL_XP, levelFor, xpForLevel, hushLevel, hushXpFor, HUSHES, dailyChallenges, dayKey, randomName } from '../shared/rules.js';
+import { SHOP, DEFAULT_LOADOUT, KILL_XP, levelFor, xpForLevel, hushLevel, hushXpFor, HUSHES, dailyChallenges, dayKey, randomName, has } from '../shared/rules.js';
 
 const hash = (t) => createHash('sha256').update(t).digest('hex'), TOKEN = /^[0-9a-f]{48}$/;
 const STATS = ['rounds', 'wins', 'escapes', 'tags', 'survival', 'relays', 'cells', 'distance', 'bestSurvival'], num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -14,6 +14,10 @@ const sealKey = (dir) => {
   if (process.env.SAVE_KEY) return process.env.SAVE_KEY; if (process.env.RENDER_SERVICE_ID) return hash('hollowreach ' + process.env.RENDER_SERVICE_ID); if (!dir) return randomBytes(32).toString('hex');
   const f = path.join(dir, 'save.key'); try { return fs.readFileSync(f, 'utf8'); } catch { /* first start */ } const k = randomBytes(32).toString('hex'); try { fs.writeFileSync(f, k, { mode: 0o600 }); } catch (e) { console.error('Could not keep the save key:', e.message); } return k;
 };
+
+/** The code for trying everything out. This file is public, so it says only what the code comes out as when it is put through the mill; TEST_CODE in the environment sets another. */
+const MILL = 'hollowreach practice', COMES_OUT = 'f1c978572b18ff799ea8179367c7bf56a0afb689efb68ff0', mill = (c) => new Promise((ok, no) => scrypt(String(c), MILL, 24, (e, k) => (e ? no(e) : ok(k))));
+export const isCode = async (c) => { if (typeof c !== 'string' || !/^\d{1,12}$/.test(c)) return false; return timingSafeEqual(await mill(c), process.env.TEST_CODE ? await mill(process.env.TEST_CODE) : Buffer.from(COMES_OUT, 'hex')); };
 
 export class Profiles {
   constructor(dir, key) {
@@ -37,6 +41,7 @@ export class Profiles {
     try {
       if (typeof save !== 'string' || save.length > 3600) return null; const [b, m] = save.split('.'), want = Buffer.from(this._mac(b)), got = Buffer.from(m || ''); if (want.length !== got.length || !timingSafeEqual(want, got)) return null; const d = JSON.parse(Buffer.from(b, 'base64url').toString('utf8')); if (d.h !== h) return null;
       const q = d.p, p = fresh(); if (/^[0-9a-f]{12}$/.test(q.id)) p.id = q.id; if (/^[A-Za-z]{4,24}\d\d$/.test(q.name)) p.name = q.name; for (const k of ['xp', 'hush', 'coins']) p[k] = num(q[k]); for (const k of STATS) p.stats[k] = num(q.stats?.[k]);
+      if (['all', 'none'].includes(q.test)) { p.test = q.test; p.kept = { ...DEFAULT_LOADOUT, ...Object.fromEntries(Object.entries(q.kept || {}).filter(([k, id]) => typeof id === 'string' && Object.hasOwn(DEFAULT_LOADOUT, k) && Object.hasOwn(SHOP[k], id))) }; }
       p.owned = (Array.isArray(q.owned) ? q.owned : []).filter((o) => { const [k, id] = String(o).split(':'); return Object.hasOwn(SHOP, k) && Object.hasOwn(SHOP[k], id); }); for (const k of Object.keys(DEFAULT_LOADOUT)) if (typeof q.loadout?.[k] === 'string' && this.owns(p, k, q.loadout[k])) p.loadout[k] = q.loadout[k];
       if (typeof q.daily?.day === 'string' && Array.isArray(q.daily.done)) p.daily = { day: q.daily.day, prog: Object.fromEntries(Object.entries(q.daily.prog || {}).map(([k, v]) => [k, num(v)])), done: q.daily.done.filter((x) => typeof x === 'string') }; return p;
     } catch { return null; }
@@ -44,15 +49,19 @@ export class Profiles {
   _day(p) { const k = dayKey(); p.seen = Date.now(); if (!p.daily || p.daily.day !== k) p.daily = { day: k, prog: {}, done: [] }; this.dirty = true; }
   view(p) {
     this._day(p); const level = levelFor(p.xp), hl = hushLevel(p.hush);
-    return { id: p.id, name: p.name, xp: p.xp, level, xpFrom: xpForLevel(level), xpTo: xpForLevel(level + 1), hush: { xp: p.hush, level: hl, from: hushXpFor(hl), to: hushXpFor(hl + 1) }, coins: p.coins, owned: p.owned, loadout: p.loadout, stats: p.stats,
+    return { id: p.id, name: p.name, xp: p.xp, level, xpFrom: xpForLevel(level), xpTo: xpForLevel(level + 1), hush: { xp: p.hush, level: hl, from: hushXpFor(hl), to: hushXpFor(hl + 1) }, coins: p.coins, owned: p.owned, test: p.test, loadout: p.loadout, stats: p.stats,
       daily: dailyChallenges(p.daily.day).map((c) => ({ text: c.text, goal: c.goal, coins: c.coins, xp: c.xp, have: Math.min(c.goal, Math.floor(p.daily.prog[c.key] || 0)), done: p.daily.done.includes(c.id) })) };
   }
   /** What a player is told about themselves whenever it changes. */
   card(p) { return { t: 'profile', p: this.view(p), save: this.seal(p) }; }
-  owns(p, kind, id) { const it = Object.hasOwn(SHOP[kind] || {}, id) && SHOP[kind][id]; return !!it && (kind === 'hush' ? hushLevel(p.hush) >= it.level : it.price === 0 || p.owned.includes(kind + ':' + id)); }
+  owns(p, kind, id) { return has({ hush: { level: hushLevel(p.hush) }, owned: p.owned, test: p.test }, kind, id); }
+  /** With the code: 'all' as if they owned everything, 'none' as if they had only just begun, null what is really theirs. None of it touches what they have earned: that stays as it is underneath, and goes on growing. */
+  pretend(p, how) {
+    if (how !== 'all' && how !== 'none' && how !== null) return; if (how && !p.test) p.kept = { ...p.loadout }; if (how) p.test = how; else { if (p.test && p.kept) p.loadout = { ...DEFAULT_LOADOUT, ...p.kept }; delete p.test; delete p.kept; } for (const k of Object.keys(DEFAULT_LOADOUT)) if (!this.owns(p, k, p.loadout[k])) p.loadout[k] = DEFAULT_LOADOUT[k]; this.dirty = true;
+  }
   buy(p, kind, id) {
     if (typeof kind !== 'string' || typeof id !== 'string' || !Object.hasOwn(SHOP, kind) || !Object.hasOwn(SHOP[kind], id)) return 'Unknown item';
-    const it = SHOP[kind][id]; if (this.owns(p, kind, id)) return 'Already owned'; if (kind === 'hush') return `Unlocks at monster level ${it.level}`;
+    const it = SHOP[kind][id]; if (this.owns(p, kind, id)) return 'Already owned'; if (p.test) return 'Take your own things back first: Enter code'; if (kind === 'hush') return `Unlocks at monster level ${it.level}`;
     if (levelFor(p.xp) < it.level) return `Needs level ${it.level}`; if (p.coins < it.price) return 'Not enough coins';
     p.coins -= it.price; p.owned.push(kind + ':' + id); this.dirty = true; return null;
   }

@@ -1,5 +1,5 @@
 // What stands in the showroom. Everybody on show is posed once and then only copied, which costs next to nothing; whoever you walk up to wakes, breathes, and turns their head to follow you.
-import * as THREE from 'three'; import { SHOP, KILL_XP, hushXpFor } from '../shared/rules.js'; import { clamp } from '../shared/math.js';
+import * as THREE from 'three'; import { has, SHOP, KILL_XP, hushXpFor } from '../shared/rules.js'; import { clamp } from '../shared/math.js';
 /** How far a mouth hangs open on its own; Choir has to show its face. */
 const REST = { choir: 0.52, latchjaw: 0.4 }, COLS = 5, CW = 320, CH = 128, UP = new THREE.Vector3(0, 1, 0), WAKE = { hush: 3.9, body: 2.3 }, WOOD = [0.3, 0.2, 0.12], EMBER = [1, 0.62, 0.25], M = new THREE.Matrix4(), ONE = new THREE.Vector3(1, 1, 1), wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 /** Can p, r metres across either way, be seen from eye through the doorways of a hall? */
@@ -7,7 +7,7 @@ export const through = (hall, eye, p, r = 0) => { for (const g of hall.gates) { 
 /** What a plate says under the name, and in which colour. */
 export const plateOf = (kind, id, P) => {
   const it = SHOP[kind][id], mon = kind === 'hush'; if (!P) return ['', '#a89f90']; if (P.loadout[kind] === id) return ['Wearing', '#ffb45c'];
-  if (mon) return P.hush.level >= it.level ? ['Unlocked', '#7fd6a4'] : [`Monster level ${it.level}  ·  ${hushXpFor(it.level) / KILL_XP} kills`, '#c9a49a']; if (it.price === 0 || P.owned.includes(`${kind}:${id}`)) return ['Yours', '#7fd6a4'];
+  if (mon) return has(P, 'hush', id) ? ['Unlocked', '#7fd6a4'] : [`Monster level ${it.level}  ·  ${hushXpFor(it.level) / KILL_XP} kills`, '#c9a49a']; if (has(P, kind, id)) return ['Yours', '#7fd6a4'];
   return [P.level < it.level ? `Level ${it.level}  ·  ${it.price} coins` : `${it.price} coins`, '#a89f90'];
 };
 
@@ -29,7 +29,7 @@ export class Showroom {
   }
   /** Only when something about the player has changed. */
   letter(P) {
-    const sig = P ? [P.level, P.hush.level, P.owned.length, ...Object.values(P.loadout)].join() : '-'; if (sig === this.sig) return; this.sig = sig; const g = this.sheet.c.getContext('2d'), F = '"Trebuchet MS","Segoe UI",system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const sig = P ? [P.level, P.hush.level, P.owned.length, P.test, ...Object.values(P.loadout)].join() : '-'; if (sig === this.sig) return; this.sig = sig; const g = this.sheet.c.getContext('2d'), F = '"Trebuchet MS","Segoe UI",system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     this.list.forEach((e, i) => { const x = (i % COLS) * CW, y = Math.floor(i / COLS) * CH, mon = e.kind === 'hush', [say, hue] = plateOf(e.kind, e.id, P); g.fillStyle = mon ? '#1b0f10' : '#1c1720'; g.fillRect(x, y, CW, CH); g.strokeStyle = mon ? '#7a2c22' : '#8a6a34'; g.lineWidth = 4; g.strokeRect(x + 7, y + 7, CW - 14, CH - 14); g.fillStyle = '#f3e9d6'; g.font = `bold 44px ${F}`; g.fillText(SHOP[e.kind][e.id].name, x + CW / 2, y + 48, CW - 36); g.fillStyle = hue; g.font = `26px ${F}`; g.fillText(say, x + CW / 2, y + 93, CW - 36); }); this.sheet.t.needsUpdate = true;
   }
   /** Lamps that light whoever stands here, for the few that a frame can have. */

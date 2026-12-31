@@ -34,6 +34,8 @@ export const ROLES = {
 };
 /** The ways to play. Any of them on any map, by day or in horror mode. */
 export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' } };
+/** Has somebody got this? P: what a player knows of themselves. test: they have used the code, and own everything for now, or nothing. */
+export const has = (P, kind, id) => { const it = Object.hasOwn(SHOP, kind) && Object.hasOwn(SHOP[kind], id) && SHOP[kind][id]; if (!it) return false; if (P.test === 'all') return true; const free = kind === 'hush' ? it.level <= 1 : it.price === 0; return free || (P.test !== 'none' && (kind === 'hush' ? P.hush.level >= it.level : P.owned.includes(`${kind}:${id}`))); };
 /** What a monster can do depends on which one it is: the first with A, the second, if there is one, with B. */
 export const powersOf = (look) => ({ latchjaw: ['tongue'], deadfall: ['sight'], choir: ['scream', 'encore'] }[HUSHES[look?.hush]?.body] || ['rush', 'mimic']);
 /** Where the head of somebody is whom the tongue has: where it caught them, then in front of its face, off the ground and swaying. t: seconds since. */

@@ -24,7 +24,9 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Horror mode on the laboratory, mines, shopping centre and forest: 72 FPS holds, the fog suits each map, relays and exits can still be found
 - [ ] Backrooms horror mode, the noises: each can be placed by ear and none sounds cheap (eleven kinds of footsteps, then crawling overhead, scratching, knocking, a slam, dragging, a music box, a phone, groaning, static, whispers, and each map's own)
 - [ ] Backrooms horror mode: the fog feels thick but not blinding; the Hush can creep up unheard by moving slowly, and is heard when it runs; runners still stand a chance
-- [ ] A dumbbell thrown at a friend knocks them out for two or three seconds. For the one who is hit: startling, not sickening (the view drops and stays level); getting up is smooth and movement is normal at once. For the thrower: hits land where they looked like landing
+- [ ] A dumbbell thrown at a friend sends them flying, limp and head over heels, for about three seconds in all. For the one who is hit: a fall, not a spin (the view follows the middle of the body and stays level), and not sickening; getting up is smooth and movement is normal at once. For the thrower: hits land where they looked like landing, and it is worth laughing at
+- [ ] Exit game leaves VR and the room; Enter VR gets back in
+- [ ] Enter code (wardrobe): the keypad is easy to hit; every monster can be worn and tried in Explore
 - [ ] The forest runner (Dark Forest, horror): a glimpse and no more; the footsteps come from where it is and are frighteningly loud, but not painful
 - [ ] A mimic that catches nobody fades away after 45 seconds, smoothly, in both eyes alike
 - [ ] The mimic, as its victim (Explore, as a runner, then Send a mimic after me in the menu): at first glance it passes for a player; it can be slapped or walked away from; the transformation is frightening and not laggy; being dragged is bearable for people who get queasy (the view narrows)

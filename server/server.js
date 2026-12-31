@@ -1,6 +1,6 @@
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
-import { Room } from './room.js'; import { waysIn } from './ways.js'; import { Profiles } from './profiles.js';
+import { Room } from './room.js'; import { waysIn } from './ways.js'; import { Profiles, isCode } from './profiles.js';
 import { RULES, levelFor, hushLevel, randomName } from '../shared/rules.js'; import { VERSION, MSG_POSE, MSG_VOICE, MSG_MADE, decodePose } from '../shared/protocol.js';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
@@ -53,6 +53,8 @@ export function createServer({ dataDir = null, dist = null, tls = null, fast = 0
       case 'join': { const k = String(d.code || '').toUpperCase(), r = srv.rooms.get(k); if (++c.joins > 40) return c.close(4004, 'Too many attempts'); if (!r) return c.json({ t: 'err', m: `No room called ${k.replace(/[^A-Z]/g, '').slice(0, 5)}` }); if (r === c.room) return; if (r.members.size >= RULES.maxPlayers) return c.json({ t: 'err', m: 'That room is full' }); leave(c); r.add(c); return; }
       case 'leave': leave(c); c.json({ t: 'left' }); return;
       case 'buy': case 'equip': { const e = srv.profiles[d.t](c.profile, d.kind, d.id) || (d.t === 'buy' ? srv.profiles.equip(c.profile, d.kind, d.id) : null); if (e) c.json({ t: 'err', m: e }); c.json(srv.profiles.card(c.profile)); if (!e && c.room) c.room.sync(); return; }
+      case 'code': { const n = srv.now(); if (n > (c.codeAt || 0)) { c.codeAt = n + 60000; c.codeN = 0; } if (++c.codeN > 6) return c.json({ t: 'code', ok: false, wait: Math.ceil((c.codeAt - n) / 1000) }); isCode(d.k).then((ok) => { if (ok) { c.codeN = 0; c.coded = true; } c.json({ t: 'code', ok }); }).catch((e) => srv.log(`code: ${e.message}`)); return; }
+      case 'pretend': if (!c.coded) return c.json({ t: 'code', ok: false }); srv.profiles.pretend(c.profile, d.how ?? null); c.json(srv.profiles.card(c.profile)); if (c.room) c.room.sync(); return;
       case 'rename': c.profile.name = randomName(); srv.profiles.dirty = true; c.json(srv.profiles.card(c.profile)); if (c.room) c.room.sync(); return;
       default: if (c.room) c.room.onMessage(c.member, d);
     }

@@ -19,13 +19,13 @@ export class Mimics {
   constructor(app) { this.app = app; this.f = null; this.ready = 0; this.done = {}; this.last = null; this.told = false; this.known = 0; this.made = 0; this.sheds = []; this.lines = []; this.T = new Tubes(app.scene, 420, 5); }
   /** The one in the room, or null. */
   get card() { return this.app.fake || null; }
-  /** Has this player been asked yet whether it may make up things in their voice? Once is enough. */
-  get asks() { return this.app.voice.state === 'on' && settings.mimic && settings.made === null; }
-  answer(yes) { settings.made = yes; save(); this.app.voice.agree(); this.app.ui.go(this.app.room ? 'room' : 'home'); }
+  /** With voice chat on, everybody has to say whether the monster may use their voice, once. It is yes, or no game. Until then nothing of it is kept. */
+  get asks() { return this.app.voice.state === 'on' && settings.made !== true; }
+  answer(yes) { settings.made = yes ? true : null; save(); this.app.voice.agree(); if (yes) this.app.ui.go(this.app.room ? 'room' : 'home'); else this.app.exit(); }
   /** How much it has to say. */
   get stock() { const n = this.known, m = this.made; return !n && !m ? 'It has heard nothing yet. Talk a little' : `It knows ${n} thing${n === 1 ? '' : 's'} you said${m ? `, and ${m} you never did` : ''}`; }
   /** Why it would have nothing to say in our own voice, and what to do about it. */
-  silent() { const V = this.app.voice.state; return V !== 'on' ? ['It has no voice: voice chat is off', 'Leave VR and press Turn on voice chat'] : !settings.mimic ? ['It may not copy your voice', 'Settings, Sound: allow it'] : !settings.mic ? ['It has no voice: you are muted', 'Press Y to open your microphone'] : ['It has not heard you say anything yet', 'Talk for a bit, then try again']; }
+  silent() { const V = this.app.voice.state; return V !== 'on' ? ['It has no voice: voice chat is off', 'Leave VR and press Turn on voice chat']  : !settings.mic ? ['It has no voice: you are muted', 'Press Y to open your microphone'] : ['It has not heard you say anything yet', 'Talk for a bit, then try again']; }
   /** As the Hush: send one out. */
   send() { const A = this.app, N = A.net; if (!A.hunting) return; if (this.ready < 0) return A.ui.toast('Your mimic is still out there', 1.8); const s = Math.ceil((this.ready - N.now()) / 1000); if (s > 0) return A.ui.toast(`Your mimic is ready in ${s}`, 1.6); N.send({ t: 'mimic' }); A.sound.play('squelch', null, { vol: 0.5, rate: 0.7 }); A.buzz(1, 0.5, 60); }
   /** How that is going. */
