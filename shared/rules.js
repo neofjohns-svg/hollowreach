@@ -12,8 +12,8 @@ export const RULES = {
   tongue: { reach: 13, aim: 0.27, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 4 },
   // Deadfall's eyes: twelve and a half seconds of seeing in the dark
   sight: { duration: 12.5, cooldown: 27 },
-  // infection: how near a hand has to come, and how long the change takes, in which they cannot pass it on
-  infect: { reach: 0.42, turn: 2.2 },
+  // infection: how far from everybody alive a new monster comes up (m)
+  rise: { clear: 12 },
   // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise
   shift: { show: 18, cooldown: 15, again: 0.9 },
   // the mimic: how long it has to be let near somebody (stay, within `near` metres; `away` breaks it off), how long it takes to tear its skin off (turn), and to drag them (at most). start: how far off it appears; life: when it gives up, and fades away (fade: over how long); slap: how fast a hand sees through it (m/s); slur: how slowly it says its last words
@@ -25,7 +25,6 @@ export const revealed = (now, huntAt) => { const t = (now - huntAt) / 1000; if (
 export const ROLES = {
   runner: { size: 1, boost: 1 },
   monster: { size: 2, boost: 1.04, pace: 6.0 },
-  infected: { size: 1, boost: 1.1 },
   shifter: { size: 1, boost: 1 }, // the monster, in disguise
 };
 /** The ways to play. Any of them on any map, by day or in horror mode. */

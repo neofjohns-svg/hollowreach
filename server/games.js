@@ -1,7 +1,7 @@
 // The other ways to play, and what each kind of monster can do. Room calls these; everything they decide, they decide here on the server.
-// Infection: one of them has it. A touch passes it on, and whoever has it hunts with the rest. Whoever is left when time runs out has won.
+// Infection: whoever the monster kills comes back as another one. So it goes on until nobody is left, or time runs out.
 // Shapeshifter: the monster walks about as one of the runners, as anybody it likes, until it shows what it is.
-import { randomInt } from 'node:crypto'; import { RULES as R, ROLES, GAMES, powersOf, tongueHead } from '../shared/rules.js'; import { MASK_MONSTER } from '../shared/collision.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { lineClear } from './validate.js';
+import { randomInt } from 'node:crypto'; import { RULES as R, GAMES, powersOf, tongueHead } from '../shared/rules.js'; import { MASK_MONSTER } from '../shared/collision.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { lineClear } from './validate.js';
 const pick = (a) => a[randomInt(a.length)], yawOf = (q) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), ahead = (q) => ({ x: -2 * (q.x * q.z + q.w * q.y), y: 2 * (q.w * q.x - q.y * q.z), z: -(1 - 2 * (q.x * q.x + q.y * q.y)) });
 
 // ---------------------------------------------------------------- which game
@@ -10,18 +10,26 @@ export const chosen = (votes) => { const t = Object.create(null); for (const g o
 /** How somebody moves just now: a shapeshifter in disguise like whoever it looks like. */
 export const formOf = (m) => (m.role === 'monster' && m.guise ? 'shifter' : m.role);
 /** Everybody who is after the runners. */
-export const hunters = (room) => room.all.filter((m) => m.role === 'monster' || m.role === 'infected');
+export const hunters = (room) => room.all.filter((m) => m.role === 'monster');
 const everybody = (room) => [...room.all, ...(room.dummies ? room.dummies.m.values() : [])];
 
 // ---------------------------------------------------------------- infection
-export function infect(room, o, by, now) {
-  const own = room.members.has(o.slot); if (own) room._dropCell(o); o.role = 'infected'; o.turnedAt = now; if (own) { Object.assign(o.v, { role: ROLES.infected, roleName: 'infected' }); room.send(o, { t: 'role', role: 'infected' }); } if (by?.g) by.g.tags = (by.g.tags || 0) + 1;
-  if (room.phase === 'explore') o.cureAt = now + 12000; /* only trying it out */ room.emit({ e: 'infect', slot: o.slot, by: by?.slot ?? -1, at: now, pos: o.body?.head.p || o.v?.pos }); room.sync();
+/** Where a new monster comes up: in a lair, or anywhere else there is room for it, but not next to anybody still alive. */
+export const den = (room) => {
+  const M = room.map, live = room.runnersAlive().map((m) => m.body?.head.p || m.v.pos), off = (p) => Math.min(99, ...live.map((q) => dist(p, q))), clear = (l) => l.filter((p) => off(p) > R.rise.clear); const lairs = clear(M.monsterSpawns); if (lairs.length) return pick(lairs);
+  const rest = clear(M.spawns.map((p) => { const q = fits(room.mapId, p); return q && { ...q, yaw: p.yaw || 0 }; }).filter(Boolean)); return rest.length ? pick(rest) : [...M.monsterSpawns].sort((a, b) => off(b) - off(a))[0];
+};
+/** Whoever was killed is back, as one of them: a whole monster, in the skin they have chosen, with what it can do. */
+export function rise(room, m, now) {
+  room._letGo(m); const at = den(room); Object.assign(m, { role: 'monster', alive: true, turned: true, guise: null, worn: null, readyAt: 0, grabAt: 0, boostUntil: 0, lair: { ...at }, mimicAt: now + R.mimic.first * 1000 * (room.srv.fast || 1) }); room.spawn(m, at);
+  room.emit({ e: 'rise', slot: m.slot, pos: { x: at.x, y: at.y, z: at.z } }); if (powersOf(m.profile.loadout).includes('mimic')) room.send(m, { t: 'mimic', st: 'soon', ready: m.mimicAt }); room.sync();
 }
-/** A hand on somebody's head or chest is enough. Judged by where both were a moment ago, too: the one who reaches sees the other a little late. */
-export function spread(room, now) {
-  const all = everybody(room), sick = all.filter((m) => m.role === 'infected' && m.body && m.connected && now - (m.turnedAt || -1e9) > R.infect.turn * 1000); if (room.phase === 'explore') for (const m of all) if (m.role === 'infected' && m.cureAt && now > m.cureAt) { m.role = 'runner'; m.cureAt = 0; m.safeUntil = now + 5000; /* long enough to be seen well again */ if (room.members.has(m.slot)) { Object.assign(m.v, { role: ROLES.runner, roleName: 'runner' }); room.send(m, { t: 'role', role: 'runner' }); } room.sync(); } if (!room.hunting) return;
-  for (const o of all) { if (o.role !== 'runner' || !o.alive || !o.connected || !o.body || o.held || now < (o.safeUntil || 0)) continue; for (const m of sick) { const p = o.body.head.p; if (dist(m.body.head.p, p) > 2.4) continue; let best = 9; for (const h of m.hist) if (now - h.t < 160) for (const k of h.body.hands) for (const g of o.hist) if (Math.abs(g.t - (h.t - 90)) < 60) { const q = g.body.head.p; best = Math.min(best, dist(k.p, q), dist(k.p, { x: q.x, y: q.y - 0.28, z: q.z })); } if (best < R.infect.reach && lineClear(room.mapId, m.body.head.p, p)) { infect(room, o, m, now); break; } } }
+/** Killed, and not back yet. */
+export const risers = (room) => room.all.filter((m) => m.role === 'ghost' && !m.out);
+/** Every tick. The dead get up again, as long as there is anybody left to hunt; and if every monster has gone, one of the others takes its place. */
+export function plague(room, now) {
+  const left = room.runnersAlive(), on = left.filter((m) => m.connected); if (!left.length) return; for (const m of risers(room)) if (m.connected && now >= m.benchAt) rise(room, m, now);
+  if (on.length > 1 && ![...hunters(room), ...risers(room)].some((m) => m.connected)) { const m = pick(on); m.was0 = 'monster'; rise(room, m, now); }
 }
 
 // ---------------------------------------------------------------- shapeshifter

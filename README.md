@@ -6,7 +6,7 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 That is *Hunt*. There are two other games to vote for in the lobby, on any map, by day or in horror mode:
 
-- **Infection.** One of you has it. A touch passes it on, skin and all, and whoever has it hunts with the rest. Whoever has held out when time runs out has won. If the only one who has it leaves, somebody else has it.
+- **Infection.** It starts with one monster. Whoever is killed comes back a moment later as another one, in the monster skin they have chosen and with its power, and hunts the rest. That goes on until nobody is left, or until time runs out and whoever is still alive has won. There are no relays or gates. If the only monster leaves, somebody else takes its place. Best with four or more.
 - **Shapeshifter.** The monster starts among you and looks like one of you: like itself, or, with X, like anybody else. With A it shows its true shape, for eighteen seconds at most, and only then can it grab. It cannot light relays. Best with three or more.
 
 Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, which sees half as far as by day, footsteps and other noises with nobody making them, someone standing in the dark while the power is out (each player sees that about once a game, and in one game out of three never), and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.

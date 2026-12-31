@@ -16,7 +16,7 @@ export function act(b, f, now, prey) {
 }
 
 export class Mimics {
-  constructor(app) { this.app = app; this.f = null; this.ready = 0; this.done = {}; this.last = null; this.told = false; this.known = 0; this.made = 0; this.turned = {}; this.sheds = []; this.lines = []; this.T = new Tubes(app.scene, 420, 5); }
+  constructor(app) { this.app = app; this.f = null; this.ready = 0; this.done = {}; this.last = null; this.told = false; this.known = 0; this.made = 0; this.sheds = []; this.lines = []; this.T = new Tubes(app.scene, 420, 5); }
   /** The one in the room, or null. */
   get card() { return this.app.fake || null; }
   /** Has this player been asked yet whether it may make up things in their voice? Once is enough. */
@@ -34,13 +34,6 @@ export class Mimics {
     if (m.st === 'out') { A.ui.toasts.length = 0; T(`Your mimic looks like ${m.as}`); T(`It is after ${m.to}`, undefined, 2.5); if (!m.lines) T(`${m.as} has not said anything it could copy`, '#a89f90', 3); } else if (m.st === 'turn') { A.buzz(0, 0.8, 150); A.buzz(1, 0.8, 150); T(`It has ${m.to}! It is bringing them to you`, '#ff6a55', 3.5); } else if (m.st === 'here') T(`Here is ${m.to}. Grab them!`, '#ff6a55', 2.5); else if (m.st === 'found') T(`${m.by || 'Somebody'} saw through your mimic`); else if (m.st === 'fade') T('Your mimic got nobody. It fades away'); else if (m.st === 'nowhere') T('Nowhere to send a mimic just now', undefined, 2); else if (m.st === 'nobody') T('There is nobody to send it to', undefined, 2);
   }
   // ---------------------------------------------------------------- skins coming off, whoever's they are
-  /** How somebody looks who has caught it: raw, from the moment it took them. */
-  sick(slot, role) { if (role !== 'infected') return null; const at = this.turned[slot], t = at === undefined ? 9 : (this.app.net.now() - at) / 1000; return { flay: 0.001 + 0.999 * P(t, 0.3, 1.7), swell: 1 + 0.08 * Math.sin(Math.PI * clamp(t / 1.9, 0, 1)), mouth: Math.max(0.16, 1.3 * Math.sin(Math.PI * clamp((t - 0.5) / 1.5, 0, 1))) }; }
-  /** Somebody has caught it. */
-  infected(m, me, n) {
-    const A = this.app, S = A.sound, at = A.posOf(m.slot), T = (...a) => A.ui.toast(...a); this.turned[m.slot] = m.at; if (!at) return; this.shed(m.slot, at, 1.7); S.play('bones', at, { vol: 1, ref: 5, hrtf: true }); S.play('flesh', at, { vol: 1.1, ref: 6, rate: 1.15, hrtf: true }); S.play('gurgle', at, { vol: 0.8, ref: 4, hrtf: true });
-    const left = A.room?.players.filter((p) => p.role === 'runner' && p.alive && p.slot !== m.slot).length ?? 0; if (me) { A.closeMenu(); A.ui.toasts.length = 0; A.ui.toastT = Math.min(A.ui.toastT, 0.02); A.flash = 0.7; A.buzz(0, 1, 500); A.buzz(1, 1, 500); T('You have caught it!', 2, '#ff6a55'); T('Touch somebody to pass it on', 3, '#ff9a86'); } else { if (m.by === A.room?.you) { A.buzz(0, 0.8, 120); A.buzz(1, 0.8, 120); } T(A.room?.phase === 'explore' ? `${n} caught it` : left ? `${n} caught it. ${left} left` : `${n} was the last one`, 2.6, '#ff9a86'); }
-  }
   /** The shapeshifter: out of its skin, back into one, or into another. */
   shifted(m, me) {
     const A = this.app, S = A.sound; if (m.st === 'out') { if (me) A.abilityReady = 0; const p = { x: m.pos.x, y: m.pos.y + 0.2, z: m.pos.z }; if (A.bloody && A.props) { A.props.burst(p, A.loco.world, UP, 1.1); A.props.add('pelt', p, m.look, null, false).vel.set(R1() * 2, 2, R1() * 2); } this.shed(null, m.pos, 1.1); S.play('flesh', p, { vol: 1.2, ref: 8, rate: 0.85, hrtf: true }); S.play('bones', p, { vol: 1, ref: 7, rate: 0.8 }); S.play('mimic', p, { vol: 1, ref: 10, rate: 0.75, hrtf: true }); if (!me) A.ui.toast(`That is not ${m.name}!`, 3, '#ff6a55'); return; }

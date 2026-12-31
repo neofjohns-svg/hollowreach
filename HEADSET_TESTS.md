@@ -29,7 +29,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] A mimic that catches nobody fades away after 45 seconds, smoothly, in both eyes alike
 - [ ] The mimic, as its victim (Explore, as a runner, then Send a mimic after me in the menu): at first glance it passes for a player; it can be slapped or walked away from; the transformation is frightening and not laggy; being dragged is bearable for people who get queasy (the view narrows)
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
-- [ ] Infection: a touch counts when it looks like one, for both; the change is startling, not sickening; it is a good chase with the number of players you have
+- [ ] Infection: whoever is killed is back as a monster within three seconds, and knows what happened; growing to twice the size is not dizzying; the last survivors still have a chance against several monsters; smooth with many monsters in view
 - [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
 - [ ] Latchjaw's tongue: goes where the monster looks. For whoever it takes: horrible, but not sickening (the view is moved for a second and a half, and stays level)
 - [ ] Deadfall's dark eyes: clear, not glaring, the same in both eyes
