@@ -4,9 +4,14 @@ A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your leg
 
 2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. It has three and a half minutes to kill everybody. Relight the relays, bring ember cells to a gate and get out when it opens, or simply outlive it. Once a minute, everybody shows through the walls for a few seconds. Whoever is out goes to the lobby and watches the rest on a screen, through the eyes of the Hush and of a survivor.
 
-Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, footsteps and other noises with nobody making them, someone standing in the dark while the power is out, and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
+That is *Hunt*. There are two other games to vote for in the lobby, on any map, by day or in horror mode:
 
-There are two careers. Runner XP comes from surviving, relays, cells and escapes, and opens up hats, fur and lantern lights. Monster XP comes from kills alone, 100 each, and every monster level up to the eighth brings a new skin for the Hush. Three of the levels bring a whole new body as well: Latchjaw at level 4 (10 kills), Deadfall at level 6 (24 kills) and Choir at level 8 (50 kills). They look different and play the same. All of it can be seen in the showroom, through the door in the east wall of the lobby: the monsters in a dark gallery on the left, furs, hats and lantern lights in the hall on the right, each with a plate that says whether it is yours or how to get it. Whoever you walk up to wakes and looks at you.
+- **Infection.** One of you has it. A touch passes it on, skin and all, and whoever has it hunts with the rest. Whoever has held out when time runs out has won. If the only one who has it leaves, somebody else has it.
+- **Shapeshifter.** The monster starts among you and looks like one of you: like itself, or, with X, like anybody else. With A it shows its true shape, for eighteen seconds at most, and only then can it grab. It cannot light relays. Best with three or more.
+
+Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, which sees half as far as by day, footsteps and other noises with nobody making them, someone standing in the dark while the power is out (each player sees that about once a game, and in one game out of three never), and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
+
+There are two careers. Runner XP comes from surviving, relays, cells and escapes, and opens up hats, fur and lantern lights. Monster XP comes from kills alone, 100 each, and every monster level up to the eighth brings a new skin for the Hush. Three of the levels bring a whole new body as well: Latchjaw at level 4 (10 kills), Deadfall at level 6 (24 kills) and Choir at level 8 (50 kills). Each has its own power. The Hush, in all its skins, and Choir rush (A) and send a mimic (B). Latchjaw shoots out its tongue at whoever it looks at, wraps them up, reels them in and holds them for five seconds. Deadfall sees in the dark for twelve and a half. All of it can be seen in the showroom, through the door in the east wall of the lobby: the monsters in a dark gallery on the left, furs, hats and lantern lights in the hall on the right, each with a plate that says whether it is yours or how to get it. Whoever you walk up to wakes and looks at you.
 
 ## Play it on a headset
 
@@ -51,8 +56,10 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | Y | Mute your microphone |
 | Side grips | The Hush: grab someone. The other hand pulls off the head or an arm, tears them in half at the waist, or twists the head to snap the neck. Only the head and the neck kill at once: whoever loses anything else has a minute to live, halved by every further part, and can crawl away on what is left |
 | Trigger, in menus | Choose |
-| B | Flashlight on and off. In front of the lobby screen: next survivor |
-| A | The Hush: rush |
+| B | Flashlight on and off. In front of the lobby screen: next survivor. The Hush: send a mimic |
+| A | The monster's power: rush, tongue or dark eyes. The shapeshifter: show yourself, and hide again |
+| X | The shapeshifter: look like the next player |
+| Side grips, with *Grip to climb* on (Settings, Movement) | Hold on to the wall or ledge your hand is at |
 
 ## How it is put together
 
@@ -66,6 +73,9 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `server/ways.js` | Waypoints through every map, worked out by the build, so that finding a route costs the server next to nothing |
 | `client/ear.js`, `client/hearing.js`, `assets/ear` | The speech recogniser, and the thread it runs on. Model: k2-fsa, Apache 2.0; runtime: ONNX Runtime Web, MIT |
 | `client/album.js`, `shared/sense.js` | New sentences out of words that were said; what kind of thing a phrase is, and which kind suits which moment |
+| `server/games.js` | The other ways to play (infection, shapeshifter), and what each kind of monster can do |
+| `client/flesh.js` | Latchjaw's tongue, and what holds a skin on while it is torn off |
+| `scripts/moor.js` | Finds whatever hangs in the air in a map, and fastens it |
 | `server/gaze.js` | Where the mimic looks, and how its head gets there; learned from whoever it copies |
 | `server/mimic.js`, `shared/lines.js`, `client/mimic.js` | The mimic: how it finds its way, moves like whoever it copies and picks what to say; which stretches of speech are worth repeating; how its skin comes off |
 | `shared/fitness.js`, `shared/maps/detail/fitness.js`, `client/fitness.js` | The gym off the lobby: treadmills that carry you, weights to lift and throw, a pull-up bar, and the scores. The server keeps one per room; whoever plays alone keeps their own |

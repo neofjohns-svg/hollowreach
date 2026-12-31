@@ -8,6 +8,14 @@ export const RULES = {
   // the Hush: grab with one hand, take the head off with the other
   grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, snapTwist: 1.3, bleedFor: 60, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
+  // Latchjaw's tongue: how far it goes (m), how close to the middle of its view somebody has to be (radians), how long it holds them, how long it takes to get them there, how far in front of its face; and how long until the next, or after a miss
+  tongue: { reach: 13, aim: 0.27, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 4 },
+  // Deadfall's eyes: twelve and a half seconds of seeing in the dark
+  sight: { duration: 12.5, cooldown: 27 },
+  // infection: how near a hand has to come, and how long the change takes, in which they cannot pass it on
+  infect: { reach: 0.42, turn: 2.2 },
+  // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise
+  shift: { show: 18, cooldown: 15, again: 0.9 },
   // the mimic: how long it has to be let near somebody (stay, within `near` metres; `away` breaks it off), how long it takes to tear its skin off (turn), and to drag them (at most). start: how far off it appears; life: when it gives up, and fades away (fade: over how long); slap: how fast a hand sees through it (m/s); slur: how slowly it says its last words
   mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 45, fade: 2.6, near: 2.1, away: 2.9, stay: 1, turn: 2.3, drag: 7, slap: 2.4, slur: 36, lines: 10, made: 14, tape: 9 },
 };
@@ -17,7 +25,15 @@ export const revealed = (now, huntAt) => { const t = (now - huntAt) / 1000; if (
 export const ROLES = {
   runner: { size: 1, boost: 1 },
   monster: { size: 2, boost: 1.04, pace: 6.0 },
+  infected: { size: 1, boost: 1.1 },
+  shifter: { size: 1, boost: 1 }, // the monster, in disguise
 };
+/** The ways to play. Any of them on any map, by day or in horror mode. */
+export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' } };
+/** What a monster can do depends on which one it is: the first with A, the second, if there is one, with B. */
+export const powersOf = (look) => ({ latchjaw: ['tongue'], deadfall: ['sight'] }[HUSHES[look?.hush]?.body] || ['rush', 'mimic']);
+/** Where the head of somebody is whom the tongue has: where it caught them, then in front of its face, off the ground and swaying. t: seconds since. */
+export const tongueHead = (head, yaw, from, t) => { const T = RULES.tongue, u = Math.max(0, Math.min(1, (t - 0.16) / T.reel)), k = u * u * (3 - 2 * u), s = Math.sin(t * 2.3) * 0.05 * k, f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, to = { x: head.x + f.x * T.near - f.z * s, y: head.y - 0.12 + Math.sin(t * 3.1) * 0.03, z: head.z + f.z * T.near + f.x * s }, up = Math.sin(Math.PI * u) * 0.3; return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k + up, z: from.z + (to.z - from.z) * k }; };
 export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));
 export const cellsNeeded = (runners) => Math.min(3, 1 + Math.floor(runners / 3));
 

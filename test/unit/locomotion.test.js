@@ -169,12 +169,9 @@ test('physically ducking lowers the body, enabling low gaps', () => {
   assert.ok(Math.abs(s.L.head.y - REST / 2) < 0.02, `y=${s.L.head.y}`);
 });
 
-test('swimming strokes propel the player and water floats them', () => {
-  const w = new CollisionWorld([box(0, -4.5, 0, 60, 0.5, 60)], [-60, -5, -60, 60, 40, 60]); w.water = [[-20, -20, 20, 20, 0, -4]];
-  const s = new Sim(w, { start: v3(0, -1.2, 0) });
-  s.run(4, () => quiet(s)); assert.ok(s.L.head.y > -0.35, `float y=${s.L.head.y}`);
-  s.run(4, () => { const u = (s.t / 0.9) % 1; for (const i of [0, 1]) { const x = i ? 1 : -1; u < 0.5 ? s.hand(i, x * 0.3, -0.45, -0.5 + 1.6 * u) : s.hand(i, x * 0.3, -0.45 + 0.7 * Math.sin((u - 0.5) * 2 * Math.PI), 0.3 - 1.6 * (u - 0.5)); } });
-  assert.ok(s.L.head.z < -1.2, `swam ${-s.L.head.z}`);
+test('water does nothing to how one moves: a splash going in, and it knows when the eyes are under', () => {
+  const go = (water) => { const w = new CollisionWorld([box(0, -3.5, 0, 60, 0.5, 60), box(0, -1.5, -7, 60, 1.5, 3)], [-60, -5, -60, 60, 40, 60]); if (water) w.water = [[-20, -4, 20, 20, -0.6, -3]]; const s = new Sim(w, { start: v3(0, 1.2, 0) }), P = [], E = [], st = s.step.bind(s); s.step = () => { st(); P.push({ ...s.L.head, sunk: s.L.sunk }); E.push(...s.L.events.filter((e) => e.type === 'splash')); }; s.run(1.2, () => quiet(s)); armRun(s, 3); jump(s); s.run(1, () => quiet(s)); return [P, E]; }, [a, ea] = go(false), [b, eb] = go(true);
+  assert.ok(Math.max(...a.map((p, i) => dist(p, b[i]))) < 1e-9, 'not a hair of difference'); assert.equal(ea.length, 0); assert.ok(a.every((p) => !p.sunk)); { const n = eb.filter((e) => e.big).length; assert.ok(n >= 1 && n <= 4, `${n} splashes for the body`); } assert.ok(eb.some((e) => !e.big) && eb.every((e) => e.pos.y === -0.6 && e.speed > 0.25)); assert.ok(b.at(-1).sunk && !b[0].sunk);
 });
 
 test('physics cost per frame is small', (t) => {
@@ -253,4 +250,12 @@ test('climbs the way arms really move, whatever the reach, the pace and the leng
 test('climbs over the edge of a ledge and up a trunk; pushes off and drops from a hold like before', () => {
   const s = new Sim(flat(box(0, 1.5, -1.5, 5, 1.5, 1)), { start: v3(0, REST, -0.2) }); let top = null; for (let k = 0; k < 16 && top === null; k++) { swing(s, 0.5); if (s.L.head.z < -0.55 && s.L.head.y > 3.2) top = s.t; } assert.ok(top !== null && top < 6, `${top}`); const c = new Sim(flat(cyl(0, 5, -0.75, 0.3, 5)), { start: v3(0, REST, -0.15) }); swing(c, 4); assert.ok(c.L.head.y > 3, `${c.L.head.y}`);
   const hang = () => { const q = new Sim(flat(box(0, 10, -1.5, 9, 10, 1)), { start: v3(0, 4, -0.2) }); q.run(0.6, () => { q.hand(0, -0.2, 0.1, -0.36); q.hand(1, 0.2, 0.1, -0.36); }); return q; }; const j = hang(); j.run(0.12, (u) => { for (const i of [0, 1]) j.hand(i, i ? 0.2 : -0.2, 0.1 - 0.3 * u, -0.36 - 0.4 * u); }); j.run(0.05, () => { j.hand(0, -0.2, -0.3, 0); j.hand(1, 0.2, -0.3, 0); }); assert.ok(j.L.vel.z > 3 && j.L.vel.y > 1.5, JSON.stringify(j.L.vel)); const f = hang(), y = f.L.head.y; f.run(0.4, () => { f.hand(0, -0.2, 0.1, -0.1); f.hand(1, 0.2, 0.1, -0.1); }); assert.ok(y - f.L.head.y > 0.5, 'lets go at once');
+});
+
+test('squeeze to climb: a closed hand stays exactly where it took hold, whatever the arm does; open, it keeps the speed of the pull; never on the floor', () => {
+  const wall = () => { const s = new Sim(flat(box(0, 10, -1.5, 9, 10, 1)), { start: v3(0, 4, -0.15) }); s.run(0.25, (u) => { s.hand(0, -0.2, 0.1, -0.2 - 0.12 * u); s.hand(1, 0.2, -0.3, 0); }); return s; }; const s = wall(); assert.ok(s.L.clasp(0)); const at = { ...s.L.hands[0].pos }, y = s.L.head.y; s.run(2, (u) => { s.hand(0, -0.2 + 0.1 * Math.sin(u * 20), 0.1, -0.32 + 0.3 * u); s.hand(1, 0.2, -0.3, 0); }); assert.ok(dist(at, s.L.hands[0].pos) < 1e-9 && Math.abs(s.L.head.y - y) < 0.05, 'pulled away from the wall, and it holds'); s.L.unclasp(0); s.run(0.6, () => { s.hand(0, -0.2, 0.1, 0); s.hand(1, 0.2, -0.3, 0); }); assert.ok(s.L.head.y < y - 0.7, 'and falls once it opens');
+  const p = wall(); p.L.clasp(0); p.run(0.25, (u) => { p.hand(0, -0.2, 0.1 - 0.75 * u, -0.32); p.hand(1, 0.2, -0.3, 0); }); const v = p.L.vel.y; assert.ok(v > 2, `${v}`); p.L.unclasp(0); const y1 = p.L.head.y; p.run(0.2, () => { p.hand(0, -0.2, -0.3, 0); p.hand(1, 0.2, -0.3, 0); }); assert.ok(p.L.head.y > y1 + 0.2, 'carried on upwards');
+  // up a wall with sloppy arms, closing each hand at the top of its reach and opening it at the bottom
+  const c = wall(), was = [false, false]; let low = 9; c.run(6, () => { for (let i = 0; i < 2; i++) { const u = (c.t / 0.9 + i * 0.5) % 1, on = u < 0.6, k = on ? u / 0.6 : (u - 0.6) / 0.4; c.hand(i, i ? 0.22 : -0.22, on ? 0.35 - 0.7 * k : -0.35 + 0.7 * k, on ? -0.36 + 0.24 * k : -0.12 - 0.26 * k * k); if (on) c.L.clasp(i); else if (was[i]) c.L.unclasp(i); was[i] = on; } low = Math.min(low, c.L.head.y); }); assert.ok(c.L.head.y > 7 && low > 3.6, `${c.L.head.y} ${low}`); assert.ok(c.pen < 0.03, `${c.pen}`);
+  const f = new Sim(flat(), { start: v3(0, REST, 0) }); f.run(0.4, () => both(f, -0.6)); assert.ok(!f.L.clasp(0) && !f.L.hands[0].hold, 'not the floor'); const a = new Sim(flat(), { start: v3(0, 5, 0) }); a.run(0.05, () => quiet(a)); assert.ok(!a.L.clasp(1), 'not thin air');
 });

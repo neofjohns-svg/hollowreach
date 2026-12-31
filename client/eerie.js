@@ -19,14 +19,18 @@ const EDGE = [0.74, 0.93], NEAR = 0.68, GONE = 0.5, GLOW = 0.55, LOOKED = 1; // 
 // GLOW: how much of it shows without any light at all
 /** The one that runs: how long its feet are heard before it is seen (s), and how near it ever comes (m). */
 const LEAD = 1.15, SHY = 9;
+/** How often a player gets to see either of them in one game: this likely never, this likely once, else twice. And when at the earliest and latest (s), if the dark allows. */
+export const NEVER = 0.3, ONCE = 0.55, WHEN = [22, 195], AGAIN = 240;
 export class Eerie {
-  constructor(app) { this.app = app; this.reset(); }
+  constructor(app) { this.app = app; this.due = []; this.game = null; this.reset(); }
+  /** A new game: chance decides, for this player alone, how many times something will be there, when, and which of the two. */
+  plan(now) { const r = Math.random(), n = r < NEVER ? 0 : r < NEVER + ONCE ? 1 : 2, runs = this.app.map?.meta.horror?.runner; this.began = now; this.due = Array.from({ length: n }, () => ({ at: now + R(...WHEN) * 1000, run: !!runs && Math.random() < 0.55 })).sort((a, b) => a.at - b.at); }
   reset() { this.power = 1; this.dip = 0; this.out = false; this.who = null; this.next = 0; this.cue = true; this.noise = 4 + Math.random() * 5; this.steps = null; this.run = null; this.wait = 9 + Math.random() * 10; this.app.shade?.hide(); this.queue = []; this.heard = []; this.copy = null; this.idle = 9; this.app.level.power = 1; this.app.sound?.duck(1); }
-  update(dt, { eye, fwd, now, threat, on, beast, hush, see = 13 }) {
-    const A = this.app, S = A.sound, h = settings.horror; if (!on || A.mode !== 'horror' || !A.map?.meta.horror) { if (this.power !== 1 || this.who || this.out) this.reset(); return; }
+  update(dt, { eye, fwd, now, threat, on, beast, hush, see = 13, game = 0 }) {
+    if (on && (game !== this.game || (!game && now - this.began > AGAIN * 1000))) { this.game = game; this.plan(now); } const A = this.app, S = A.sound, h = settings.horror; if (!on || A.mode !== 'horror' || !A.map?.meta.horror) { if (this.power !== 1 || this.who || this.out) this.reset(); return; }
     this.dip = Math.max(0, this.dip - dt * 1.4); const want = hush ? 1 : mains(now, settings.flash, h) * (settings.flash ? 1 - 0.55 * this.dip : 1); this.power += (want - this.power) * Math.min(1, dt * (settings.flash === 2 ? 30 : 5)); if (Math.abs(this.power - want) < 0.002) this.power = want; A.level.power = this.power;
     const out = settings.flash > 0 && h > 0 && !!powerCut(now); if (out !== this.out) { this.out = out; S.duck(out ? 0 : 1); const [off, back] = A.map.meta.horror.power || ['dying', 'strike']; S.play(out ? off : back, null, { vol: 0.5 }); }
-    if (!h || beast) { this.who = null; if (this.run) { this.run = null; A.shade?.hide(); } return; } this.see = see; this.stand(dt, eye, fwd, threat, h, powerCut(now)); if (A.map.meta.horror.runner) this.dash(dt, eye, fwd, now, threat, h); this.hear(dt, eye, fwd, threat, h);
+    if (!h || beast) { this.who = null; if (this.run) { this.run = null; A.shade?.hide(); } return; } this.see = see; const due = this.due[0] && now >= this.due[0].at ? this.due[0] : null; if (this.who || (due && !due.run)) this.stand(dt, eye, fwd, threat, h, powerCut(now)); if (this.run || (due?.run && A.map.meta.horror.runner)) this.dash(dt, eye, fwd, now, threat, h); this.hear(dt, eye, fwd, threat, h);
   }
   /** Can the player see from their eye to someone's chest at a spot? */
   clear(eye, p) { const d = { x: p.x - eye.x, y: (p.y || 0) + 1.5 - eye.y, z: p.z - eye.z }, hit = this.app.loco.world.sphereCast(eye, 0.05, d, MASK_RUNNER); return !hit || hit.t > 0.96; }
@@ -34,7 +38,7 @@ export class Eerie {
   stand(dt, eye, fwd, threat, h, cut) {
     const left = cut ? cut.len - cut.t : 0; if (left < 1) { this.who = null; this.cue = true; return; } if (this.cue) { this.cue = false; this.next = 2.5 + Math.random() * (h === 2 ? 2.5 : 5) - cut.t; }
     const W = this.who; if (W) {
-      const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), far = d / this.see, look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; if (W.seen || (look > 0.94 && W.k > 0.5 && !W.lost)) W.seen += dt; /* counts from the first look, whether or not they look away again */ W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
+      const dx = W.x - eye.x, dz = W.z - eye.z, d = Math.hypot(dx, dz), far = d / this.see, look = (dx * fwd.x + dz * fwd.z) / (d || 1); W.age += dt; if (W.seen || (look > 0.94 && W.k > 0.5 && !W.lost)) { if (!W.seen) this.due.shift(); /* that was it, for now */ W.seen += dt; } /* counts from the first look, whether or not they look away again */ W.lost = this.clear(eye, W) ? 0 : W.lost + dt;
       if (!W.off && (far < NEAR || W.seen > LOOKED - 0.25 || threat > 0.5)) { W.off = true; if (threat <= 0.5 && (far < NEAR ? look > 0.6 : Math.random() < 0.35)) { this.dip = 1; this.app.sound.play('whisper', { x: eye.x - fwd.x * 0.7, y: eye.y, z: eye.z - fwd.z * 0.7 }, { vol: 0.55, ref: 1, hrtf: true }); } } // walked up to, or looked at
       if (W.age > 11 || W.lost > 0.6) W.off = true; W.k = clamp(W.k + dt * (W.off ? -4 : 2)); const k = W.k * W.k * (3 - 2 * W.k) * clamp((far - GONE) / (NEAR - GONE)) * Math.min(1, left - 1); if (W.off && (W.k <= 0 || k <= 0) || far > 1.15) { this.who = null; this.next = (h === 2 ? 1.8 : 4) + Math.random() * 3.5; return; }
       if (k > 0) this.app.avatars.object('lurker', { x: W.x, y: W.y, z: W.z }, Math.atan2(dx, dz) + W.turn + 0.05 * Math.sin(W.age * 0.7 + W.turn * 9), [W.wide, W.tall, W.wide], [k, k, k], GLOW * k); return;
@@ -56,7 +60,7 @@ export class Eerie {
       const p = at(s), q = at(Math.min(n, s + 0.6)), r = at(Math.max(0, s - 0.6)), k = Math.min(1, s / 1.6, (n - s) / 1.6) * (threat > 0.6 ? 0.4 : 1), lit = this.power, g = A.loco.world.sphereCast({ x: p.x, y: p.y + 0.9, z: p.z }, 0.1, { x: 0, y: -1.9, z: 0 }, MASK_RUNNER), ground = g ? p.y + 0.8 - 1.9 * g.t : p.y; X.y = X.y === undefined ? ground : X.y + (ground - X.y) * Math.min(1, dt * 22); p.y = X.y; /* its feet on what is really there */ A.shade?.draw(p, Math.atan2(r.x - q.x, r.z - q.z), (s / X.stride) % 1, k, A.map.meta.horror.fog.map((v) => v * (0.4 + 0.72 * lit)), eye, X.t); return;
     }
     if ((this.wait -= dt) > 0 || threat > 0.3) return; const cut = this.out ? powerCut(now) : null, left = cut ? cut.len - cut.t : 0; // when: with the moon out and staying out, or in the last moment of the dark; now and then right in the middle of it
-    if (cut ? !(left < LEAD + 0.1 && left > LEAD - 0.7) && !(left > 6 && cut.t > 4 && Math.random() < dt * 0.02) : powerCut(now + 3200)) return; this.wait = 0.08; const path = this.trail(eye, fwd); if (path) this.run = { path, t: 0, v: R(8.2, 9.6), stride: STRIDE * R(0.94, 1.06), step: null };
+    if (cut ? !(left < LEAD + 0.1 && left > LEAD - 0.7) && !(left > 6 && cut.t > 4 && Math.random() < dt * 0.02) : powerCut(now + 3200)) return; this.wait = 0.08; const path = this.trail(eye, fwd); if (path) { this.due.shift(); this.run = { path, t: 0, v: R(8.2, 9.6), stride: STRIDE * R(0.94, 1.06), step: null }; }
   }
   /** A line across what the player is looking at, a point for every metre: over ground it could run on, from behind one thing to behind another, never nearer than SHY. */
   trail(eye, fwd) {

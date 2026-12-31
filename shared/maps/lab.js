@@ -1,7 +1,7 @@
 // Abandoned Laboratory: three storeys around a containment atrium, with an outer ring of specialist rooms.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/lab.js';
 export default () => {
-  const b = new MapBuilder('lab', { fog: [0.018, 0.026, 0.03], far: 42, ambient: [0.05, 0.062, 0.07], amb: 'hum', horror: { far: [14, 8], beast: 42, fog: [0.036, 0.047, 0.044], step: 'boot' } });
+  const b = new MapBuilder('lab', { fog: [0.018, 0.026, 0.03], far: 42, ambient: [0.05, 0.062, 0.07], amb: 'hum', horror: { far: [14, 8], beast: 21, fog: [0.036, 0.047, 0.044], step: 'boot' } });
   const r = b.r, COLD = [0.7, 0.92, 1], SICK = [0.6, 1, 0.55], WARM = [1, 0.7, 0.4], RED = [1, 0.18, 0.12];
   b.mats('concrete', 'plaster', 'metal');
   // --- atrium, basement to roof, with balconies on two levels

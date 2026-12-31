@@ -5,7 +5,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 **Performance (Quest 2)**
 - [ ] The detailed maps still hold 72 FPS: check the mall concourse and the forest first (up to ~210,000 triangles and ~110 draws a frame for both eyes together, ~300,000 with ten gorillas in view)
 - [ ] Holds 72 FPS in all five maps, alone and with 10 players (use the browser's or OVR Metrics' frame counter)
-- [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool feels like water; the buzz is eerie, not annoying
+- [ ] The Backrooms: doorframes are easy to grab and swing round at full speed, as a runner and as the monster; the pool only splashes and turns the view blue; the buzz is eerie, not annoying
 - [ ] Horror mode footsteps: the ones that copy your own hands feel in time with you, and stop two steps late
 - [ ] Fingers: trigger, grip and X / A each close their own at once, a fist looks like a fist from every side, and none of it gets in the way of running
 - [ ] The left menu button opens and closes the menu on Quest 2 and Quest 3, without the browser reacting to it as well, and so does clicking the left stick
@@ -29,6 +29,14 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] A mimic that catches nobody fades away after 45 seconds, smoothly, in both eyes alike
 - [ ] The mimic, as its victim (Explore, as a runner, then Send a mimic after me in the menu): at first glance it passes for a player; it can be slapped or walked away from; the transformation is frightening and not laggy; being dragged is bearable for people who get queasy (the view narrows)
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
+- [ ] Infection: a touch counts when it looks like one, for both; the change is startling, not sickening; it is a good chase with the number of players you have
+- [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
+- [ ] Latchjaw's tongue: goes where the monster looks. For whoever it takes: horrible, but not sickening (the view is moved for a second and a half, and stays level)
+- [ ] Deadfall's dark eyes: clear, not glaring, the same in both eyes
+- [ ] In horror mode the monster sees half as far as before: is the hunt fair now?
+- [ ] Grip to climb (Settings, Movement): squeezing holds, opening lets go at once, and it never catches by accident on the run
+- [ ] Falling into the lake in the mines and the pool in the Backrooms: a splash, a blue view, and movement as anywhere else
+- [ ] The mimic going up a wall looks like a person in a hurry
 - [ ] Climbing with real arms: walls, tree trunks and ledges, hand over hand. A hand that pulls down should hold; lifting it off lets go at once; pushing off from chest height still jumps
 - [ ] Climbing does not get in the way of running along walls or squeezing through doors
 - [ ] Voice on a headset: a minute of talk, then look at the room menu while exploring: it should know some things said and some never said. Frame rate stays at 72 while it listens (Quest 2)

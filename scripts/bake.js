@@ -1,9 +1,9 @@
 // Offline bake: map definition -> compact vertex buffers with baked lights, shadows and AO.
 // Doing this at build time means the headset does no lighting work beyond a texture fetch.
-import { getMap, staticWorld } from '../shared/maps/index.js'; import { MATS, TINT_ID } from '../shared/mapkit.js'; import { BOX, CYL, SPHERE, CollisionWorld } from '../shared/collision.js';
+import { getMap, staticWorld } from '../shared/maps/index.js'; import { MATS, TINT_ID } from '../shared/mapkit.js'; import { BOX, CYL, SPHERE, CollisionWorld } from '../shared/collision.js'; import { moor } from './moor.js';
 export function bakeMap(id, { cellGrid = id === 'mall' ? 1.35 : 1.1 } = {}) {
   const tall = id === 'mines' || id === 'lab', CHUNK = tall ? 21 : 14; // fewer, larger chunks where floors stack up
-  const map = getMap(id); map.decorate(); const world = staticWorld(id), quads = [], G = map.grid, wasteful = { dropped: 0 };
+  const map = getMap(id); map.decorate(); if (id === 'mines') moor(map); const world = staticWorld(id), quads = [], G = map.grid, wasteful = { dropped: 0 };
   const occl = new CollisionWorld(map.prims.filter((p) => !p.noShadow && p.mask === 3).map((p) => ({ ...p })), map.bounds);
   // --- faces of the carved grid, merged per plane & material, split to `cellGrid`-sized quads
   const { X, Y, Z, nx, ny, nz, cell, idx } = G, N = [nx, ny, nz], C = [X, Y, Z], at = (a) => (a[0] < 0 || a[1] < 0 || a[2] < 0 || a[0] >= nx || a[1] >= ny || a[2] >= nz ? 0 : cell[idx(a[0], a[1], a[2])]);

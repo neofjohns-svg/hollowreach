@@ -2,7 +2,7 @@
 //
 // Same family of technique Gorilla Tag made popular (its locomotion was published by
 // Another Axiom under MIT); this is an independent implementation with swept convex
-// collision, a time-based velocity window, a supported body column, water and climbing assist.
+// collision, a time-based velocity window, a supported body column and climbing assist.
 //
 // The idea: each hand is a small solid sphere that chases the real controller but can never
 // enter geometry. When a hand is blocked it becomes an anchor, and whatever distance the
@@ -23,7 +23,7 @@ export const DEFAULTS = {
   skin: 0.02,              // a resting or climbing hand stays planted within this distance of the surface...
   liftSpeed: 0.1,          // ...but one moving away faster than this (m/s) lets go at once
   climbHold: 0.9,          // climbing, that is with a wall in hand and nothing underfoot: arms swing in arcs, so a hand that pulls down may drift outwards by this much of its speed
-  climbSkin: 0.14,         // ...and this far before it lets go, taking the body in towards the wall...
+  climbSkin: 0.14,         // ...and this far, while it pulls, before it lets go, taking the body in towards the wall...
   climbPull: 1.4,          // ...this fast (m/s) at most
   climbEase: 0.1,          // the middle of such an arc presses into the wall. That moves the body away no faster than this (m/s), unless the hand means it:
   climbReach: 0.35,        // a hand that goes up a wall faster than this while the other one holds is on its way to the next hold: it slides, and does not push the body down
@@ -67,8 +67,8 @@ export class Locomotor {
     this.rig = v3(); this.yaw = 0;
     this.vel = v3();
     this.head = v3();         // authoritative head position in the world
-    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, rise: 0, carry: false, lost: false, load: 0, heavy: null, hold: null, bar: null, loose: 0 })); // lost: there is no such arm any more
-    this.grounded = false; this.inWater = 0; this.sinceHand = 9; this.stand = 1; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
+    this.hands = [0, 1].map(() => ({ pos: v3(), target: v3(), prevLocal: v3(), touching: false, was: false, ghost: false, off: v3(), normal: v3(0, 1, 0), prim: null, speed: 0, push: 0, rise: 0, carry: false, lost: false, load: 0, heavy: null, hold: null, bar: null, wall: null, loose: 0 })); // lost: there is no such arm any more
+    this.grounded = false; this.sunk = false; this.wet = null; this.sinceHand = 9; this.stand = 1; this.glide = v3(); this.entry = v3(); this.fresh = true; // unboosted body velocity now / when this contact began
     this.flow = STILL; // how fast whatever we last touched is itself moving: a running belt. Pushes and slides are measured against it
     this.events = [];
     this.hist = []; this.safe = v3(); this.safeT = 0; this.ready = false;
@@ -78,14 +78,14 @@ export class Locomotor {
   /** Put the player's head at `pos` facing `yaw`. */
   teleport(pos, yaw, input) {
     this.yaw = yaw;
-    copy(this.head, pos); copy(this.safe, pos);
+    copy(this.head, pos); copy(this.safe, pos); this.wet = null;
     this.world.depenetrate(this.head, this.p.headRadius * this.size, this.mask);
     if (input) this._rigFromHead(input);
     set(this.vel, 0, 0, 0);
     this.hist.length = 0;
     for (let i = 0; i < 2; i++) {
       const h = this.hands[i];
-      h.touching = h.was = h.ghost = false; h.hold = null;
+      h.touching = h.was = h.ghost = false; h.hold = h.bar = h.wall = null;
       if (input) { this._target(i, input, this.head); this._placeHand(i); copy(h.prevLocal, input.hands[i]); } else copy(h.pos, this.head);
     }
     this.ready = !!input;
@@ -112,9 +112,15 @@ export class Locomotor {
   }
 
   /** Take hold of a bar at `at`, a point on it: until let go, the hand stays there and the body hangs from it. */
-  grip(i, at) { const h = this.hands[i]; h.hold = v3(h.pos.x, h.pos.y, h.pos.z); h.bar = v3(at.x, at.y, at.z); h.ghost = h.carry = false; }
+  grip(i, at) { const h = this.hands[i]; h.hold = v3(h.pos.x, h.pos.y, h.pos.z); h.bar = v3(at.x, at.y, at.z); h.wall = null; h.ghost = h.carry = false; }
+  /** Squeeze a hand that is on, or as good as on, something to climb: until it opens again it stays exactly there, whatever the arm does. The floor does not count, or hands would stick to it on the run; the top of a ledge does, as long as it is up there. True if it has hold. */
+  clasp(i) {
+    const h = this.hands[i], s = this.size; if (h.hold) return !!h.wall; if (h.carry || h.lost || h.ghost) return false; const k = this._near(h.pos, this.p.handRadius * s, 0.05 * s); if (!k || k.bar) return false; const n = primNormal; if (n.y > 0.7 && h.pos.y < this.head.y - 0.22 * s) return false; h.hold = v3(h.pos.x, h.pos.y, h.pos.z); h.bar = h.hold; h.wall = v3(n.x, n.y, n.z); h.prim = k; h.carry = false; return true;
+  }
+  /** Open it: whatever speed the pull gave stays. */
+  unclasp(i) { const h = this.hands[i]; if (!h.wall) return; h.hold = h.bar = h.wall = null; h.skin = false; }
   /** Let go again. The hand starts afresh from the arm, and for a moment passes the bar as if it were not there: whoever lets go falls, wherever their hands were. */
-  release(i) { const h = this.hands[i]; if (!h.hold) return; h.hold = h.bar = null; h.loose = 0.5; this._placeHand(i); h.skin = false; h.prim = null; }
+  release(i) { const h = this.hands[i]; if (!h.hold) return; if (h.wall) return this.unclasp(i); h.hold = h.bar = null; h.loose = 0.5; this._placeHand(i); h.skin = false; h.prim = null; }
 
   /**
    * Turn about the head; keeps flight velocity, turns the release window. A hand the turn swung
@@ -188,8 +194,8 @@ export class Locomotor {
     for (let i = 0; i < 2; i++) { const h = this.hands[i], q = input.hands[i]; h.reach = false; if (!h.carry || !h.load) { h.heavy = null; continue; } h.heavy ??= v3(q.x, q.y, q.z); madd(h.heavy, sub(q, h.heavy, T.a), 1 - Math.exp(-dt * (30 - 22 * h.load))); } // a heavy thing in the hand comes along late
     w.depenetrate(this.head, p.headRadius * s, this.mask);   // e.g. a door closed on us
 
-    this._water(dt, input);
-    const g = GRAVITY * this.gravityScale * (1 - 0.92 * this.inWater);
+    this._water(dt);
+    const g = GRAVITY * this.gravityScale;
 
     // 1. ballistic motion while no hand is planted
     const rig0 = copy(T.d, this.rig);
@@ -210,7 +216,7 @@ export class Locomotor {
       const h = this.hands[i], t = this._target(i, input, want);
       if (h.ghost || h.carry || h.lost) continue;
       if (h.hold) { // hanging on: the hand settles onto the bar, and the body goes wherever that puts it
-        const d = sub(h.bar, h.hold, T.a), l = len(d); madd(h.hold, d, l > 0.9 * dt ? (0.9 * dt) / l : 1); sub(h.hold, t, h.off); copy(h.normal, UP); touchN = h.normal; h.touching = true; n++; mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z; this.flow = STILL; continue;
+        const d = sub(h.bar, h.hold, T.a), l = len(d); madd(h.hold, d, l > 0.9 * dt ? (0.9 * dt) / l : 1); sub(h.hold, t, h.off); copy(h.normal, h.wall || UP); touchN = h.normal; h.touching = true; n++; mv.x += h.off.x; mv.y += h.off.y; mv.z += h.off.z; this.flow = STILL; continue;
       }
       const belt = h.was && h.prim?.flow; if (belt) { h.pos.x += belt.x * dt; h.pos.z += belt.z * dt; } // planted on something that runs: carried along with it
       const local = rotY(sub(input.hands[i], h.prevLocal, T.a), this.yaw, v3()); // the arm's own motion this frame
@@ -222,7 +228,7 @@ export class Locomotor {
       const hit = this._handCast(h.pos, m, out, h);
       let held = false;
       if (!hit && h.was && !lifting) {   // still within the contact skin?
-        const far = (climbs ? p.climbSkin : p.skin) * s, nn = set(T.a, -h.normal.x * far, -h.normal.y * far, -h.normal.z * far);
+        const far = (climbs && down > 0.15 * s * dt ? p.climbSkin : p.skin) * s, nn = set(T.a, -h.normal.x * far, -h.normal.y * far, -h.normal.z * far);
         const k = w.sphereCast(t, p.handRadius * s, nn, this.mask, h.loose ? isBar : null);
         if (k) { held = true; h.skin = true; h.prim = k.prim; set(h.normal, k.nx, k.ny, k.nz); }
       } else h.skin = false;
@@ -282,7 +288,7 @@ export class Locomotor {
         if (this.vel.y < 0) this.vel.y = 0;
         const F = col.prim.flow || STILL; if (!n) this.flow = F;
         if (!n && this.sinceHand > p.coast) {
-          const vh = Math.hypot(this.vel.x - F.x, this.vel.z - F.z), f = p.bodyFriction * (col.prim.slip ? 0.2 : 1) * (1 - this.inWater) * dt;
+          const vh = Math.hypot(this.vel.x - F.x, this.vel.z - F.z), f = p.bodyFriction * (col.prim.slip ? 0.2 : 1) * dt;
           const k = vh > f ? 1 - f / vh : 0; this.vel.x = F.x + (this.vel.x - F.x) * k; this.vel.z = F.z + (this.vel.z - F.z) * k;
         }
       } else if (!n) { // resting on an edge: roll off it
@@ -351,25 +357,9 @@ export class Locomotor {
     this.head.y += y * (hit ? hit.t : 1);
   }
 
-  _water(dt, input) {
-    this.inWater = 0;
-    const ws = this.world.water; if (!ws) return;
-    for (const q of ws) {
-      const h = this.head;
-      if (h.x < q[0] || h.z < q[1] || h.x > q[2] || h.z > q[3] || h.y > q[4] + 0.6 || h.y < q[5]) continue;
-      const f = this.inWater = clamp((q[4] - (h.y - 0.55)) / 0.55, 0, 1);
-      if (!f) return;
-      scale(this.vel, Math.exp(-1.3 * f * dt));
-      this.vel.y += clamp(q[4] + 0.1 - h.y, -0.3, 1) * 5 * f * dt;    // float with the head near the surface
-      for (let i = 0; i < 2; i++) {                                 // swim: pulling water pushes you
-        const k = this.hands[i];
-        if (k.touching || k.lost || k.pos.y > q[4]) continue;
-        const d = rotY(sub(input.hands[i], k.prevLocal, T.a), this.yaw, T.b);
-        const sp = len(d) / dt;
-        if (sp > 0.6 && sp < 12) madd(this.vel, d, -1.1 * f);
-      }
-      const sp = len(this.vel); if (sp > 3.6 * this.boost) scale(this.vel, 3.6 * this.boost / sp);
-      return;
-    }
+  /** Water changes nothing about how one moves. It only takes note: whether the eyes are under (sunk), and a splash for whatever goes in, body or hand. */
+  _water(dt) {
+    this.sunk = false; const ws = this.world.water, wet = (this.wet ??= [null, null, null]); if (!ws) return; const P = [this.hands[0].pos, this.hands[1].pos, { x: this.head.x, y: this.head.y - 0.38 * this.size, z: this.head.z }], pool = (p) => ws.find((q) => p.x > q[0] && p.z > q[1] && p.x < q[2] && p.z < q[3] && p.y < q[4] && p.y > q[5]);
+    P.forEach((p, i) => { const q = pool(p), was = wet[i]; if (q && was && !was.in && !(i < 2 && this.hands[i].lost)) { const v = Math.hypot(p.x - was.x, p.y - was.y, p.z - was.z) / dt; if (v > 0.25 && v < 40) this.events.push({ type: 'splash', big: i === 2, speed: v, pos: { x: p.x, y: q[4], z: p.z } }); } wet[i] = { x: p.x, y: p.y, z: p.z, in: !!q }; }); this.sunk = !!pool(this.head);
   }
 }

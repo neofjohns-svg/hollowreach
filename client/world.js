@@ -4,7 +4,7 @@ import { getMap } from '../shared/maps/index.js'; import { TINTS } from '../shar
 const TEX = 256, LAYERS = 28, MAXL = 4;
 
 export const U = { // uniforms shared by every lit material
-  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 }, uMist: { value: 0 },
+  uTex: { value: null }, uName: { value: null }, uBones: { value: null }, uFlick: { value: new THREE.Vector3(1, 1, 1) }, uFog: { value: new THREE.Color() }, uFogD: { value: 0.05 }, uNight: { value: 0 }, uAmb: { value: new THREE.Color() }, uGain: { value: 1 }, uPower: { value: 1 }, uMist: { value: 0 },
   uEye: { value: new THREE.Vector3() }, uLampP: { value: new THREE.Vector3() }, uLampD: { value: new THREE.Vector3(0, 0, -1) }, uLampC: { value: new THREE.Color(1, 0.7, 0.4) }, uBeam: { value: new THREE.Color(0, 0, 0) }, uShow: { value: 0 },
   uDynP: { value: Array.from({ length: MAXL }, () => new THREE.Vector4()) }, uDynC: { value: Array.from({ length: MAXL }, () => new THREE.Color()) }, uTime: { value: 0 }, uTint: { value: [new THREE.Vector3(1, 1, 1), ...Object.values(TINTS).map((c) => new THREE.Vector3(...c))] },
 };
@@ -24,7 +24,7 @@ const MIRV = `
  #define glass()
 #endif
 `;
-const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uBeam,uEye; uniform float uFogD,uGain,uTime,uMist;
+const FRAG = `uniform vec3 uFog,uLampP,uLampD,uLampC,uBeam,uEye; uniform float uFogD,uGain,uTime,uMist,uNight;
 vec3 lamp(vec3 w, vec3 n){ vec3 l=uLampP-w; float d=length(l)+.001; l/=d; float q=dot(-l,uLampD); return (uLampC*(.3+.9*smoothstep(.35,.95,q))/(1.+.32*d*d)+uBeam*smoothstep(.84,.975,q)/(1.+.05*d*d))*(.25+.75*max(0.,dot(l,n))); }
 vec4 finish(vec3 c, vec3 w){ float d=length(w-uEye)*uFogD; if(uMist>0.) d*=1.+uMist*sin(w.x*.55+uTime*.23+1.7*sin(w.z*.33-uTime*.14))*sin(w.z*.47-uTime*.18+w.y*.9); c=mix(uFog,c,exp(-d*d)); float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453); return vec4(c+(n-.5)*.0025,1.); }`;
 
@@ -38,7 +38,7 @@ export const worldMat = new THREE.ShaderMaterial({
     if(lit.a>.5){ float g=fl.x+fl.y+fl.z; vL=s*(g>.5?dot(fl.xyz,uFlick):1.)*1.3*uPower*uPower; } else vL=(s+vec3(1.,.93,.8)*dot(f,uFlick))*uPower+dyn(vW,nrm.xyz);
     gl_Position=projectionMatrix*viewMatrix*w; }`,
   fragmentShader: `uniform highp sampler2DArray uTex; varying vec3 vL,vW,vN; varying vec2 vU; varying float vE; flat varying float vLayer; flat varying vec3 vT; ${FRAG}${MIRF}
-  void main(){ glass(); vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb*vT; float g=texture(uTex,vec3(vU*7.37,20.)).r; a*=.68+1.45*g; c=a*(vL*uGain+lamp(vW,vN)); } gl_FragColor=finish(c,vW);
+  void main(){ glass(); vec3 c; if(vE>.5) c=vL; else { vec3 a=texture(uTex,vec3(vU,vLayer)).rgb*vT; float g=texture(uTex,vec3(vU*7.37,20.)).r; a*=.68+1.45*g; c=a*(vL*uGain+lamp(vW,vN)+uNight*(.25+.55*max(0.,dot(vN,normalize(uEye-vW))))); } gl_FragColor=finish(c,vW);
   #include <colorspace_fragment>
   }`,
 });
@@ -223,9 +223,20 @@ export class Mirror {
     this.on = this.g.visible = this.pane.visible = on; if (!on) return false; const e = mirU.uEye.value.set(eye.x, eye.y, 2 * s.z - eye.z); for (const m of this.copies) m.visible = m.userData.c.distanceTo(e) - m.userData.r < (m.userData.near ? 8 : far); return true;
   }
 }
+/** Wet flesh: tongues and sinews. along: metres from the root; around: 0..1; bumps: how rough. Lit like everything else, shining, and red where light would come through. */
+export const fleshMat = new THREE.ShaderMaterial({
+  uniforms: U, side: THREE.DoubleSide, vertexShader: `attribute vec3 color; attribute vec3 rub; uniform vec3 uAmb; varying vec3 vC,vL,vW,vN,vR; ${HEAD}
+  void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normalize(normal); vC=color; vR=rub; vL=uAmb*(1.7+.6*vN.y)+dyn(vW,vN); gl_Position=projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: `varying vec3 vC,vL,vW,vN,vR; ${FRAG}
+  void main(){ vec3 n=normalize(vN),v=normalize(uEye-vW); if(dot(n,v)<0.) n=-n; float a=vR.x*95.,b=vR.y*6.2832*9.,p=sin(a+1.7*sin(b*.5))*sin(b+1.3*sin(a*.31)),fold=sin(vR.x*17.+2.*sin(vR.y*12.57)); vec3 t=normalize(cross(n,vec3(.31,.9,.29))); n=normalize(n+t*p*.3*vR.z+cross(n,t)*cos(a*.8+b)*.22*vR.z);
+    vec3 c=vC*(1.+.22*p*vR.z+.16*fold); c=mix(c,vec3(.32,.015,.03),.35*smoothstep(.55,.95,sin(vR.x*41.+3.*sin(vR.y*18.85+vR.x*9.))*.5+.5)*vR.z); float d=length(uLampP-vW),r=1.-max(dot(n,v),0.); vec3 l=vL*uGain+lamp(vW,n)*min(1.,.25+.5*length(vW-uLampP)); vec3 h=normalize(v+(uLampP-vW)/d); float s=max(dot(n,h),0.),s2=s*s,s8=s2*s2*s2*s2,s64=s8*s8*s8*s8*s8;
+    c=c*l+vec3(.5,.05,.05)*l*r*r*.35+(1.4*s64+.3*s8)*(uLampC*.9/(1.+.3*d*d)+vL*uGain*.4)*vec3(1.,.93,.88); gl_FragColor=finish(c,vW);
+  #include <colorspace_fragment>
+  }`,
+});
 /** Colour and thickness of a map's water: black and deep unless the map says otherwise. */
 const uWater = { value: new THREE.Vector4() };
-const waterMat = new THREE.ShaderMaterial({ uniforms: { ...U, uWater }, transparent: true, depthWrite: false, vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
+const waterMat = new THREE.ShaderMaterial({ uniforms: { ...U, uWater }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'varying vec3 vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
   fragmentShader: `varying vec3 vW; uniform vec4 uWater; ${FRAG}
   void main(){ float r=sin(vW.x*2.1+uTime*.9)+sin(vW.z*2.7-uTime*.7)+sin((vW.x+vW.z)*1.3+uTime*.5); vec3 v=normalize(uEye-vW); float fr=pow(1.-abs(v.y),3.); vec3 c=mix(uWater.rgb,uWater.rgb*1.6+vec3(.044,.098,.152),fr+.05*r); c+=uLampC*.25*pow(max(0.,1.-length(uLampP-vW)*.2),2.)*(1.+.2*r); vec4 o=finish(c,vW); gl_FragColor=vec4(o.rgb,uWater.a+.2*fr);
   #include <colorspace_fragment>
@@ -259,7 +270,7 @@ export class LevelView {
   clear() { if (!this.group) return; this.scene.remove(this.group); this.group.traverse((m) => m.geometry && m.geometry.dispose()); this.group = null; }
   /** Fog, distance culling and flicker. q = quality 0..1, flash = 0 off, 1 soft, 2 full. */
   update(dt, eye, q, flash) {
-    if (!this.group) return; this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? 0.12 + 0.05 * (M.thick || 0) : 0; // thick fog is part of the game: the same for everyone, however fast their headset
+    if (!this.group) return; const N = this.night || 0, am = this.meta.ambient; U.uNight.value = 1.15 * N; U.uAmb.value.setRGB(am[0] + 0.42 * N, am[1] + 0.5 * N, am[2] + 0.42 * N); this.t += dt; const M = this.mist, far = M ? M.far : (this.meta.far || 40) * (0.65 + 0.35 * q); this.range = far; U.uFogD.value = 1.75 / far; U.uMist.value = M ? 0.12 + 0.05 * (M.thick || 0) : 0; // thick fog is part of the game: the same for everyone, however fast their headset
     U.uFog.value.setRGB(...(M ? M.fog : this.meta.fog)); if (M) U.uFog.value.multiplyScalar(0.05 + 0.95 * this.power); U.uTime.value = this.t;
     for (const m of this.group.children) m.visible = m.userData.c.distanceTo(eye) - m.userData.r < (m.userData.near ? 7 + 6 * q : M ? far * 1.25 : far); // clutter is only drawn close by
     for (let g = 0; g < 3; g++) {

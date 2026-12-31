@@ -41,7 +41,7 @@ export class MoveValidator {
     // 3. arms
     for (const k of body.hands) if (dist(k.p, h) > DEFAULTS.maxArm * s + 0.25) return 'reach';
     // 4. flight: with nothing in reach you must be on a ballistic arc
-    const near = this.w.distance(h, 2.6 * s, this.mask) < DEFAULTS.maxArm * s + 0.5 || this._water(h);
+    const near = this.w.distance(h, 2.6 * s, this.mask) < DEFAULTS.maxArm * s + 0.5;
     if (near) this.air = null; else {
       if (!this.air) this.air = { t: now, y: h.y };
       const a = (now - this.air.t) / 1000, bal = (DEFAULTS.maxJumpSpeed * boost + 1) * a - 0.5 * 9.81 * a * a;
@@ -49,7 +49,6 @@ export class MoveValidator {
     }
     this.travel += Math.hypot(dx, dy, dz); this.pos = clone(h); return null;
   }
-  _water(h) { return (this.w.water || []).some((q) => h.x > q[0] && h.z > q[1] && h.x < q[2] && h.z < q[3] && h.y < q[4] + 0.6); }
 }
 /** Line-of-sight between two points in the static map. */
 export const lineClear = (mapId, a, b) => !staticWorld(mapId).sphereCast(a, 0.02, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });
