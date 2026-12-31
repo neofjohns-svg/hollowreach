@@ -78,6 +78,23 @@ export const HUSHES = {
   king: { name: 'The Old King', level: 8, hide: [0.7, 0.55, 0.4], mark: [0.16, 0.095, 0.018], bone: [1.7, 1.1, 0.24], eye: [1, 0.86, 0.5], vein: 0.5, wet: 1.6 },
 };
 export const hushOf = (look) => HUSHES[look?.hush] || HUSHES.hush;
+/** What the four monsters are and what each can do, for the wardrobe and the showroom. Every number comes from the rules above. powers: which button, what it is called, what it does, when it is ready again. */
+export const ABOUT = (({ ability: a, mimic: m, tongue: t, sight: s, scream: c, encore: e }) => ({
+  hush: { what: 'An old skull on arms far too long for it. Fast, and rarely alone.', powers: [
+    { is: 'rush', b: 'A', name: 'Rush', text: `Move ${Math.round((a.boost - 1) * 100)}% faster for ${a.duration} seconds.`, again: `ready again after ${a.cooldown} s` },
+    { is: 'mimic', b: 'B', name: 'Mimic', text: `Send out a copy of one of the runners: same fur, same name, same voice. It catches somebody and drags them to you, or fades away after ${m.life} seconds.`, again: `ready again ${m.cooldown} s after it is gone` }] },
+  latchjaw: { what: 'Broad, heavy and mostly teeth. What its hands cannot reach, its tongue can.', powers: [
+    { is: 'tongue', b: 'A', name: 'Tongue', text: `Shoot your tongue straight to where you look, up to ${t.reach} metres. It follows nobody, so aim well. Whoever it hits is pulled in front of you and held for ${t.hold} seconds, so that you can grab them.`, again: `ready again ${t.cooldown} s after it lets go, ${t.miss} s after a miss` }] },
+  deadfall: { what: 'A cracked skull under dead branches. Hiding in the dark does not help.', powers: [
+    { is: 'sight', b: 'A', name: 'Dark eyes', text: `See far into the dark for ${s.duration} seconds. Best in the horror maps, where a monster otherwise sees very little, and when the lights go out.`, again: `ready again after ${s.cooldown} s` }] },
+  choir: { what: 'Its head opens like a flower, and the whole map hears what comes out.', powers: [
+    { is: 'scream', b: 'A', name: 'The Scream', text: `For ${c.duration} seconds, whoever runs leaves red images that only you see, even through walls. Whoever keeps still leaves none.`, again: `ready again ${c.cooldown} s after it ends` },
+    { is: 'encore', b: 'B', name: 'Encore', text: `Point your right arm at a red image until it turns white, then press. ${e.warn} seconds later you come up out of it. Anyone close to it is warned.`, again: 'once per scream' }] },
+}))(RULES);
+/** The same for any skin: most of them are the Hush in other colours, and can do what it can. */
+export const aboutOf = (id) => ABOUT[HUSHES[id]?.body] || ABOUT.hush;
+/** A text in lines no wider than w. wide(s): how wide a stretch of it is. */
+export const fold = (text, w, wide) => { const l = []; let s = ''; for (const q of text.split(' ')) { const t = s ? `${s} ${q}` : q; if (s && wide(t) > w) { l.push(s); s = q; } else s = t; } if (s) l.push(s); return l; };
 export const KILL_XP = 100; const STEPS = [0, 200, 500, 1000, 1600, 2400, 3500, 5000];
 /** Monster XP a monster level starts at, and the level some XP amounts to. A new skin with each of the first eight. */
 export const hushXpFor = (l) => (l <= STEPS.length ? STEPS[l - 1] : STEPS.at(-1) + (l - STEPS.length) * 2000);

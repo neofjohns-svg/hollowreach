@@ -33,6 +33,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
 - [ ] Infection: whoever is killed is back as a monster within three seconds, and knows what happened; growing to twice the size is not dizzying; the last survivors still have a chance against several monsters; smooth with many monsters in view
 - [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
+- [ ] The monsters' descriptions (1.42.0): readable without effort in the wardrobe, and on the boards in the showroom from where one stands to look at the monster
 - [ ] Latchjaw's tongue: goes exactly where the monster looks, reaches across a big room (14 m), forgives a near miss of about an arm's length, can still be dodged from a distance, and hits when it looks as if it should, for both. For whoever it takes: horrible, but not sickening (the view is moved for a second and a half, and stays level)
 - [ ] Choir's scream: frightening, not painful, from next to it and from the far end of the map; with closed eyes you can point to where it is; you know when it is over
 - [ ] While it screams: keeping still, looking round and leaning leave nothing; every real step does. Creeping is worth a try, running is not

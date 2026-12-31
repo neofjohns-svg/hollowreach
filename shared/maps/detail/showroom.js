@@ -1,5 +1,5 @@
 // The showroom, through the door in the east wall of the lobby. To the left a gallery with every body and skin the monster can wear, to the right a hall with everything the runners can. What is on show comes from the shop's own lists, so nothing can be left out.
-import { kit } from '../kit.js'; import { SHOP } from '../../rules.js';
+import { kit } from '../kit.js'; import { SHOP, ABOUT } from '../../rules.js';
 /** Where the doorways are. Whatever is on show is only drawn if it can be seen through them. */
 const GATES = [{ k: 'x', at: 17, lo: 2.25, hi: 5.75 }, { k: 'z', at: 0.75, lo: 20.5, hi: 25.5 }, { k: 'z', at: 7.25, lo: 20.5, hi: 25.5 }];
 const X0 = 18, X1 = 28, MID = 23, STEP = 3.5, WEST = -Math.PI / 2, EAST = Math.PI / 2; // whoever stands on the west side looks east
@@ -30,6 +30,8 @@ export default (b) => {
   const stand = (id, it, x, z, yaw) => {
     const G = at(x, 0, z, yaw), hue = deep(it.eye, 1.4).map((v) => 0.06 + 0.94 * v); G.box(0, 0, 0.1, 2.9, 0.25, 3, 'concrete', { c: 'dark' }).box(0, 0.2, -1.4, 2.96, 0.07, 0.07, 'metal', { c: 'rust', ...N }).box(0, 0.16, -1.425, 1.24, 0.52, 0.04, 'metal', { c: 'black', ...N });
     G.box(0, 0.25, 0.4, 0.95, 1.15, 1.5, 'none', { noShadow: true }).glow(0, 3.1, 1.54, 1.7, 0.05, 0.05, hue.map((v) => v * 0.8)).light(0, 2.7, 0.7, hue, 1.05, 4).light(0, 1.5, -1.8, [1, 0.7, 0.55], 0.22, 2.6); put('hush', id, x, 0.25, z, yaw, 1.7, 1.15, 1.46, 0.42);
+    if (!ABOUT[id]) return; // one of the four: beside it, clear of its hands, a board on two legs says what it is and what it can do, turned a little towards whoever stands in front
+    const k = yaw === WEST ? -1 : 1, a = k * (id === last[0] ? 1.25 : 1.5), px = x + a * Math.cos(yaw) - 1.52 * Math.sin(yaw), pz = z - a * Math.sin(yaw) - 1.52 * Math.cos(yaw), turn = yaw + 0.3 * k; at(px, 0, pz, turn).box(0, 0.45, 0.034, 1.22, 1.22, 0.05, 'metal', { c: 'black', ...N }).box(0, 1.67, 0.034, 1.3, 0.05, 0.08, 'metal', { c: 'rust', ...N }).box(-0.5, 0, 0.04, 0.05, 0.46, 0.05, 'metal', { c: 'rust', ...N }).box(0.5, 0, 0.04, 0.05, 0.46, 0.05, 'metal', { c: 'rust', ...N }); EX.at(-1).board = { x: px, y: 1.06, z: pz, yaw: turn, w: 1.15 };
   };
   beasts.forEach(([id, it], i) => stand(id, it, i % 2 ? X1 - 1.6 : X0 + 1.6, -1.65 - Math.floor(i / 2) * STEP, i % 2 ? EAST : WEST)); stand(last[0], last[1], MID, -17.9, Math.PI);
   for (let i = 1; i < 5; i++) for (const [x, s] of [[X0, 1], [X1, -1]]) { const z = 0.1 - i * STEP; W.box(x + s * 0.45, 0, z, 0.9, 5, 0.34, 'concrete', { c: 'dark' }).box(x + s * 0.47, 2.2, z, 1, 0.12, 0.42, 'metal', { c: 'rust', ...N }); let y = 2.2; for (let k = 0; k < 5; k++) { W.box(x + s * 0.99, y - 0.1, z, k % 2 ? 0.02 : 0.055, 0.11, k % 2 ? 0.055 : 0.02, 'metal', { c: 'dark', ...N }); y -= 0.09; } }
