@@ -9,7 +9,7 @@ export const RULES = {
   grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, snapTwist: 1.3, bleedFor: 60, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
   // Latchjaw's tongue: a shot, straight to where it looked. How far it goes (m), how fast (m/s), how close to somebody's body it has to pass; how long it then holds them, how long it takes to get them there, how far in front of its face; and how long until the next, or after a miss
-  tongue: { reach: 9.5, fast: 24, wide: 0.27, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 6 },
+  tongue: { reach: 14, fast: 24, wide: 0.5, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 6 },
   // Deadfall's eyes: twelve and a half seconds of seeing in the dark
   sight: { duration: 12.5, cooldown: 27 },
   // Choir's scream (s), and how long until the next once it is over. What it costs the others to get about meanwhile: from what pace on (m/s, measured over this many seconds) they leave images, what pace counts as flat out, how long after a hand last pushed off something, how far they must have got from where they were still (m);
