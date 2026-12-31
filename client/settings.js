@@ -17,7 +17,7 @@ export const OPTIONS = {
   mic: { label: 'My microphone', values: [false, true], names: ['Muted', 'Open'], tab: 'sound' },
   res: { label: 'Sharpness (next launch)', values: [0.8, 1, 1.2], names: ['Fast', 'Standard', 'Sharp'], tab: 'sound' },
 };
-const DEF = { turn: 'snap45', jump: 1.15, stance: 0.5, grab: false, vignette: 0, haptics: 1, horror: 1, flash: 1, blood: true, bright: 1, master: 0.75, music: 0.75, voice: 1, mic: true, made: null, res: 1, eye: 0, scale: 1 };
+const DEF = { turn: 'snap45', jump: 1.15, stance: 0.5, grab: false, vignette: 0, haptics: 1, horror: 1, flash: 1, blood: true, bright: 1, master: 0.75, music: 0.75, voice: 1, mic: true, talk: false, made: null, res: 1, eye: 0, scale: 1 };
 export const settings = { ...DEF };
 try { Object.assign(settings, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage unavailable: defaults */ }
 if (settings.mimic === false || settings.made !== true) settings.made = null; delete settings.mimic; // there used to be a no, and two questions: whoever has not said yes to both is asked again

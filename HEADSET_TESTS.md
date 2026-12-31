@@ -33,19 +33,20 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
 - [ ] Infection: whoever is killed is back as a monster within three seconds, and knows what happened; growing to twice the size is not dizzying; the last survivors still have a chance against several monsters; smooth with many monsters in view
 - [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
-- [ ] Latchjaw's tongue: goes where the monster looks. For whoever it takes: horrible, but not sickening (the view is moved for a second and a half, and stays level)
+- [ ] Latchjaw's tongue: goes exactly where the monster looks, can be dodged, and hits when it looks as if it should, for both. For whoever it takes: horrible, but not sickening (the view is moved for a second and a half, and stays level)
 - [ ] Choir's scream: frightening, not painful, from next to it and from the far end of the map; with closed eyes you can point to where it is; you know when it is over
 - [ ] While it screams: keeping still, looking round and leaning leave nothing; every real step does. Creeping is worth a try, running is not
 - [ ] As Choir: the red images are clear without hiding everything else, with nine players running as well, at 72 Hz on a Quest 2; it is easy to point at the one you mean
 - [ ] Encore: going dark and coming up elsewhere is not sickening; for the others a second and a half is enough to get away if they go at once
 - [ ] Deadfall's dark eyes: clear, not glaring, the same in both eyes
-- [ ] In horror mode the monster sees half as far as before: is the hunt fair now?
+- [ ] In horror mode the monster sees hardly further than the runners: is the hunt fair now, or can it find nobody?
 - [ ] Grip to climb (Settings, Movement): squeezing holds, opening lets go at once, and it never catches by accident on the run
 - [ ] Falling into the lake in the mines and the pool in the Backrooms: a splash, a blue view, and movement as anywhere else
 - [ ] The mimic going up a wall looks like a person in a hurry
 - [ ] Climbing with real arms: walls, tree trunks and ledges, hand over hand. A hand that pulls down should hold; lifting it off lets go at once; pushing off from chest height still jumps
 - [ ] Climbing does not get in the way of running along walls or squeezing through doors
-- [ ] Voice on a headset: a minute of talk, then look at the room menu while exploring: it should know some things said and some never said. Frame rate stays at 72 while it listens (Quest 2)
+- [ ] Voice on a headset: Settings, Sound, voice check. Talk normally, then loudly: the level moves, the number of lines goes up, and what was understood is roughly what was said. Then have a mimic sent: it uses those lines, and says something back when spoken to. Frame rate stays at 72 while it listens (Quest 2)
+- [ ] The mimic's skin: the slow stretch is easy to see from where its victim stands, and the moment it comes off makes them jump
 - [ ] The mimic's lines make sense where it says them; the made-up ones pass for the player they copy, at least for a second
 - [ ] The mimic climbs like somebody, not like a lift
 - [ ] The mimic's head: does it pass for a person looking about? It should glance at you and away, look up when you speak, and never just stare. Its name tag reads the same as your friend's

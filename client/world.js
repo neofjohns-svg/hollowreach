@@ -79,7 +79,10 @@ const SLEEVE = `
  *  x = texel 47: neck drawn thin, neck split, 1 while an arm or the waist is being pulled, and how much of its skin has been torn off, 0..1, from the crown down (2 more: it always shows through walls; below nothing: how far it has faded away); then texel 44 holds: waist drawn thin, waist split, right shoulder split, left. Bone 10 is where the hips have been dragged to. */
 export const apeMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; flat varying float vY; ${HEAD}${MIRV}
-${SKIN}#ifdef OWN
+${SKIN}#ifndef HUSH
+ varying vec2 vZ;
+#endif
+#ifdef OWN
  varying float vUp; // how far down the upper arm: 0 the shoulder, 1 the elbow
 #endif
   vec4 R0,R1,R2; int row; vec4 tex(int x){ return texelFetch(uBones,ivec2(x,row),0); } void add(float b,float w){ if(w<=0.) return; int x=int(b+.5)*3; R0+=w*tex(x); R1+=w*tex(x+1); R2+=w*tex(x+2); }
@@ -108,6 +111,7 @@ ${SKIN}#ifdef OWN
 #ifndef HUSH
     bool tag=col.a*255.<.5||col.a*255.>5.; // the plate round its neck stays with the chest
     if(x.z>.5){ vec4 y=tex(44); float k=tag?0.:(1.-wh-wa)*(1.-smoothstep(-.365,-.262,p.y)); if(k>0.){ w.xyz=mix(w.xyz,at(10,p),k); w.xyz=mix(w.xyz,mix(at(0,vec3(0.,p.y,.04)),at(10,vec3(0.,p.y,.04)),k),y.x*4.*k*(1.-k)); raw=max(raw,y.y*smoothstep(.35,1.,4.*k*(1.-k))); } raw=max(raw,(p.x>0.?y.z:y.w)*smoothstep(.3,1.,4.*wa*(1.-wa))); }
+    vZ=vec2(0.); vec4 y1=tex(34); if(y1.w>.5){ vec4 y0=tex(33); vec3 e=w.xyz-y0.xyz; float f=exp(-dot(e,e)/(y0.w*y0.w)),c=tex(35).x; w.xyz+=normalize(n)*.0065+y1.xyz*f; w.xyz=mix(w.xyz,y0.xyz+y1.xyz,c); vZ=vec2(f,y1.w-1.); } // a skin on its way off: held at one point (33: where, and how wide the grip is) and drawn away from there (34: how far; how torn it is); 35: gathering in the hand
     int ms=int(vF.w+.5); if(ms>0){ int rg=wa>=.5?(p.x>0.?2:4):wh>=.5?1:tag||p.y>-.285?8:16; if((ms&rg)!=0){ raw=1.; float s=p.x>0.?1.:-1.;
       if((ms&8)==0) w.xyz=rg==1?at(0,vec3(0.,-.115,.05)):rg==16?at(0,vec3(0.,-.262,.04)):at(0,vec3(s*.16,-.178,.005));
       else if((ms&16)==0) w.xyz=at(0,vec3(0.,-.31,.04)); else if((ms&1)==0) w.xyz=at(1,vec3(0.,-.1,.05)); else if((ms&2)==0) w.xyz=at(4,vec3(.215,-.205,.005)); else w.xyz=at(7,vec3(-.215,-.205,.005)); } }
@@ -127,12 +131,19 @@ ${SKIN}#ifdef OWN
 #ifdef OWN
  varying float vUp;
 #endif
-  void main(){ glass();${SLEEVE} float left=1.; if(vY<0.){ float g=.3*nz(vec3(vP.xy*2.3+vP.z*1.3,4.))+.7*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(g<-vY*1.03) discard; left=1.+vY*.55; } // fading away: every other point of it, then nearly all
-    vec3 c=vC*left,n=normalize(vN),v=normalize(uEye-vW),hot=vec3(0.); float wet=0.,sheen=0.,k=vS.z; if(k>5.){ gl_FragColor=finish(c*vF.rgb*left,vW); }
+#ifndef HUSH
+ varying vec2 vZ;
+#endif
+  void main(){ glass();${SLEEVE} float left=1.,thin=0.;
+#ifndef HUSH
+    if(vZ.y>0.){ float s=vZ.x*(1.-vZ.x)*4.,h=nz(vec3(vP.xy*5.5+vP.z*2.,4.)); thin=clamp(s*1.3-.1,0.,1.)*smoothstep(0.,.35,vZ.y); if(h<thin*vZ.y*1.15-.12) discard; } // where it is stretched furthest it gets thin, and opens
+#endif
+    if(vY<0.){ float g=.3*nz(vec3(vP.xy*2.3+vP.z*1.3,4.))+.7*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(g<-vY*1.03) discard; left=1.+vY*.55; } // fading away: every other point of it, then nearly all
+    vec3 c=vC*left,n=normalize(vN),v=normalize(uEye-vW),hot=vec3(0.); if(thin>.05){ vec3 g=normalize(cross(dFdx(vW),dFdy(vW))); n=normalize(mix(n,dot(g,v)<0.?-g:g,thin)); } float wet=0.,sheen=0.,k=vS.z; if(k>5.){ gl_FragColor=finish(c*vF.rgb*left,vW); }
     else { if(k>3.) wet=1.; else if(k>.5){ vec3 b=abs(vQ)+.09*sin(vP.yzx*vec3(211.,157.,173.)+vP.zxy*97.),P=vP*3.9,X=dFdx(P),Y=dFdy(P); vec2 u=P.xy,ux=X.xy,uy=Y.xy; if(b.y*.86>max(b.x,b.z)){ u=P.xz+.71; ux=X.xz; uy=Y.xz; } else if(b.x>b.z){ u=P.zy+.37; ux=X.zy; uy=Y.zy; } vec2 T=textureGrad(uTex,vec3(u,21.),ux,uy).rg; float f=T.r*5.13;
         float ao=vS.y*vS.y,s=smoothstep(-.0035,.0035,vS.x+(f-1.)*.0042),face=step(-.175,vP.y)*step(vP.z,-.045); vec3 paint=texture(uTex,vec3(vP.xy/.26+.5,22.)).rgb,skin=mix(vC*(.7+.3*f)*(.3+.7*ao),paint*vec3(1.05,.985,.95),face*(1.-clamp(k-1.,0.,1.)));
         vec3 fur; if(vT.w<-.5){ float g=1.-smoothstep(.002,.02,T.g),e=1.-smoothstep(.0,.085,T.g),q=.85+.25*sin(uTime*1.7+vP.y*14.+vP.x*9.); hot=(1.-s)*q*(vT.rgb*vT.rgb*.16*e+vT.rgb*g*(.55+.3*g)); fur=vec3(.026,.021,.021)*(.35+f); } else fur=vT.rgb*(.22+.78*f); fur*=.24+.76*ao;
-        c=mix(fur,skin,s); sheen=(1.-s)*vS.y; wet=.55*clamp(k-1.,0.,1.); float raw=smoothstep(.12,.45,vS.w-(f-1.)*.13*step(.01,vS.w)); c=mix(c,mix(vec3(.3,.02,.02),vec3(.5,.075,.06),clamp(f-.5,0.,1.)),raw); wet=max(wet,raw); sheen*=1.-raw; }
+        c=mix(fur,skin,s); sheen=(1.-s)*vS.y; wet=.55*clamp(k-1.,0.,1.); if(thin>0.){ float vein=smoothstep(.09,.0,abs(nz(vec3(vP.xy*2.6+3.,4.))-.5)); c=mix(c,mix(vec3(.62,.27,.21),vec3(.34,.03,.05),vein*.8)*(.55+.45*f),thin*.9); wet=max(wet,thin*.8); } float raw=smoothstep(.12,.45,vS.w-(f-1.)*.13*step(.01,vS.w)); c=mix(c,mix(vec3(.3,.02,.02),vec3(.5,.075,.06),clamp(f-.5,0.,1.)),raw); wet=max(wet,raw); sheen*=1.-raw; }
       float bareness=vY>1.5?vY-2.:vY; if(bareness>0.&&k<3.1){ float fl=min(bareness,1.),d=vP.y-mix(.32,-1.12,fl)-.12*(nz(vec3(vP.xy*1.9+vP.z*vec2(1.1,.7),4.))-.5)-.05*(nz(vec3(vP.zy*6.3+vP.x,4.))-.5),bare=smoothstep(0.,.01,d),lip=smoothstep(-.05,0.,d)*(1.-bare); // d: how far above the line
         // muscle: strands that run down the limbs and ring the eyes and the mouth, gaps between one and the next, sinew where they end, and skull where there was never much over it
         float big=nz(vec3(vP.xy*.9+vP.z*.6,4.)),spot=nz(vec3(vP.xy*3.1+vP.z*2.1,4.)),deep=vS.y*vS.y,face=smoothstep(-.19,-.12,vP.y)*step(vP.z,.03),ax=abs(vP.x),arm=smoothstep(.17,.23,ax); vec2 eye=vec2(ax-.0405,vP.y-.0165),lips=vec2(vP.x*.75,vP.y+.083);

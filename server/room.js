@@ -44,7 +44,7 @@ export class Room {
   // ---------------------------------------------------------------- membership
   add(conn) {
     let slot = 0; while (this.members.has(slot)) slot++;
-    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, fists: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, lick: null, guise: null, worn: null, readyAt: 0, showAt: 0, showUntil: 0, turned: false, tornBy: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, echo: false, makes: false, tape: [], lines: [], made: [], part: null, asked: null, habits: null, mimicAt: 0, scream: null, encore: null, strikes: 0, strikeT: 0, v: null };
+    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, fists: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, lick: null, shot: null, guise: null, worn: null, readyAt: 0, showAt: 0, showUntil: 0, turned: false, tornBy: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, echo: false, makes: false, tape: [], lines: [], made: [], part: null, asked: null, habits: null, mimicAt: 0, scream: null, encore: null, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
     if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; this._bench(m); } else this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
     this.sync(); if (this.obj) this.sendObj(m); this.send(m, { t: 'fit', ...this.fit.all() }); return m;
@@ -71,7 +71,7 @@ export class Room {
   /** Out of the round: off to the lobby, in front of the screen. */
   _bench(m) { const G = getMap('gym'), n = this.all.filter((q) => q.out && q !== m).length; m.out = true; this.spawn(m, G.bench[n % G.bench.length], 'gym'); }
   spawn(m, at, map = this.mapId) {
-    this.fit.leave(m.slot, this.now); silence(this, m);
+    this.fit.leave(m.slot, this.now); silence(this, m); m.shot = null;
     if (m.lick) unlick(this, m); if (m.held?.hand === 2) unlick(this, m.held.by, true); m.holding = m.held = null; m.gone = m.bleedAt = 0; if (map === this.mapId) m.out = false;
     m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, formOf(m)); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
     this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: formOf(m), game: m.out ? 'hunt' : this.game, turned: m.turned || undefined, ready: m.role === 'monster' && m.readyAt > this.now ? m.readyAt : undefined });
@@ -109,6 +109,7 @@ export class Room {
       case 'mimic': this.sendMimic(m, d); break;
       case 'echo': m.echo = d.v === true; m.makes = m.echo && d.m === true; if (!m.echo) m.tape.length = m.lines.length = 0; if (!m.makes) m.made.length = 0; this.know(m); break; // may what they say be repeated? Nothing is kept until they say so, and nothing once they say no
       case 'line': this.keepLine(m, d); break;
+      case 'kind': { const l = m.lines.find((q) => q.id !== undefined && q.id === d.id); if (l && (d.k === null || KIND.includes(d.k))) l.k = d.k; break; } // what kind of thing that line was, now that the ear has made it out
       case 'said': if (KIND.includes(d.k) && !m.gagged) m.asked = { k: d.k, at: this.now }; break; // what kind of thing they said just now, and no more than that: a mimic near them may want to answer
       case 'drop': if (m.holding) this._letGo(m, d.vel); break;
       case 'toss': if (m.role === 'monster') this.emit({ e: 'toss', by: m.slot, hand: d.hand === 0 || d.hand === 1 ? d.hand : undefined, vel: cleanVel(d.vel) }); break;
@@ -151,7 +152,7 @@ export class Room {
   /** Somebody's own headset says a stretch of what they just said would pass for them: from packet a to packet b. Kept in memory for this round and the lobby before it, never written down. */
   keepLine(m, d) {
     if (!m.echo || m.gagged || !Number.isInteger(d.a) || !Number.isInteger(d.b)) return; const n = (d.b - d.a) & 65535; if (n < 14 || n > 210) return; const pk = m.tape.filter((t) => ((t.s - d.a) & 65535) <= n); if (pk.length < n * 0.8) return; const heard = new Map(); for (const t of pk) for (const s of t.heard) heard.set(s, (heard.get(s) || 0) + 1);
-    const near = m.body ? Math.min(99, ...hunters(this).filter((q) => q.body).map((q) => dist(q.body.head.p, m.body.head.p))) : 99, s = Math.max(0, Math.min(1, +d.s || 0)); m.lines.push({ pk: pk.map((t) => t.d), at: this.now, ask: d.q === true, k: d.k === null || KIND.includes(d.k) ? d.k : undefined, s: s * (near < 9 ? 0.55 : 1) + (this.inRound ? 0.2 : 0), heard: new Set([...heard].filter(([, c]) => c > pk.length / 2).map(([k]) => k)), used: new Set(), times: 0 }); // said with the Hush at their heels: nobody says that calmly walking up
+    const near = m.body ? Math.min(99, ...hunters(this).filter((q) => q.body).map((q) => dist(q.body.head.p, m.body.head.p))) : 99, s = Math.max(0, Math.min(1, +d.s || 0)); m.lines.push({ id: Number.isInteger(d.id) ? d.id : undefined, pk: pk.map((t) => t.d), at: this.now, ask: d.q === true, k: d.k === null || KIND.includes(d.k) ? d.k : undefined, s: s * (near < 9 ? 0.55 : 1) + (this.inRound ? 0.2 : 0), heard: new Set([...heard].filter(([, c]) => c > pk.length / 2).map(([k]) => k)), used: new Set(), times: 0 }); // said with the Hush at their heels: nobody says that calmly walking up
     if (m.lines.length > R.mimic.lines) m.lines.splice(m.lines.reduce((w, l, i, L) => (l.s - 0.25 * l.times + i * 0.02 < L[w].s - 0.25 * L[w].times + w * 0.02 ? i : w), 0), 1);
     this.know(m);
   }
@@ -161,9 +162,11 @@ export class Room {
     if (!m.makes || m.gagged || data.length > 4096) return; const q = readMade(data); if (!q || !KIND[q.kind]) return; if (q.first) m.part = { kind: q.kind, pk: [] }; const P = m.part; if (!P || P.kind !== q.kind || P.pk.length + q.pk.length > 210) { m.part = null; return; } P.pk.push(...q.pk.map((d) => Buffer.concat([Buffer.from([3, 0, 0]), d]))); if (!q.last) return; m.part = null; if (P.pk.length < 12) return;
     m.made.push({ pk: P.pk, at: this.now, ask: false, k: KIND[P.kind], s: 0.8, made: true, heard: new Set(), used: new Set(), times: 0 }); if (m.made.length > R.mimic.made) m.made.splice(m.made.reduce((w, l, i, L) => (l.times > L[w].times ? i : w), 0), 1); this.know(m);
   }
+  /** Whose words it uses. Trying things out alone, there are only dummies to look like, and they have never said anything: then whoever is there lends it theirs. */
+  voiceOf(copy) { return this.phase === 'explore' && !copy.lines?.length && !copy.made?.length ? this.all.find((q) => q.lines.length || q.made.length) || copy : copy; }
   /** What the mimic says next: something that suits the moment (want: kinds, best first), and that this one has not just heard. Better nothing than nonsense: what is known to be neither here nor there it never says. Where nobody could tell what a line means, a question is good from round a corner (ask). */
   lineFor(copy, prey, want, not, ask) {
-    const now = this.now, self = copy === prey, W = Array.isArray(want) ? want : null; let best = null, bs = -9; for (const l of [...(copy.lines || []), ...(copy.made || [])]) { const heard = !self && l.heard.has(prey.slot), i = W && l.k ? W.indexOf(l.k) : -1; if (l === not || (heard && now - l.at < 25000) || (W && l.k !== undefined && i < 0)) continue; const v = 0.5 * l.s + (i >= 0 ? 1.3 - 0.13 * i : l.ask === ask ? 0.4 : 0) - (heard ? 0.35 : 0) - 0.4 * l.times - (l.used.has(prey.slot) ? 0.5 : 0) + randomInt(100) / 330; if (v > bs) { bs = v; best = l; } } return best;
+    const now = this.now, own = this.voiceOf(copy), self = copy === prey || own !== copy, W = Array.isArray(want) ? want : null; let best = null, bs = -9; for (const l of [...(own.lines || []), ...(own.made || [])]) { const heard = !self && l.heard.has(prey.slot), i = W && l.k ? W.indexOf(l.k) : -1; if (l === not || (heard && now - l.at < 25000) || (W && l.k !== undefined && i < 0)) continue; const v = 0.5 * l.s + (i >= 0 ? 1.3 - 0.13 * i : l.ask === ask ? 0.4 : 0) - (heard ? 0.35 : 0) - 0.4 * l.times - (l.used.has(prey.slot) ? 0.5 : 0) + randomInt(100) / 330; if (v > bs) { bs = v; best = l; } } return best;
   }
   /** Watch how they move, for whoever may have to look like them. */
   study(m, now) { if (this.atHome(m) && (this.fit.beltUnder(m.body.head.p) >= 0 || now < (this.fit.down.get(m.slot) || 0))) return; /* running on the spot is no way to stand about */ const p = m.body.head.p, h = m.v.w.sphereCast(p, 0.1, { x: 0, y: -1.6, z: 0 }); (m.habits ??= new Habits()).add(m.body, m.fists, m.flags, now, h ? h.t * 1.6 + 0.1 : 0); }
@@ -244,7 +247,7 @@ export class Room {
     // whose skin: somebody still running, best of all with something to say, and not standing next to them. Else somebody who is dead; else their own. In practice, one's own
     // While there is anybody else to look like, it never goes after the one it looks like: they would know. Only the last one left may meet themselves
     const rank = (q) => (q.lines?.length ? 5 : 0) + Math.min(3, q.lines?.length || 0) + (q.body ? Math.min(12, dist(q.body.head.p, T)) * 0.5 : -20) + randomInt(100) / 100, pick1 = (l) => l.map((q) => [rank(q), q]).sort((a, b) => b[0] - a[0])[0]?.[1], others = [...this.runnersAlive(), ...(this.dummies ? this.dummies.m.values() : [])].filter((q) => q !== prey && q.alive), copy = pick1(others.filter((q) => this.members.has(q.slot))) || pick1(others) || pick1(this.all.filter((q) => real(q) && q.role === 'ghost')) || prey, card = this.members.has(copy.slot) ? () => ({ name: copy.profile.name, level: this.srv.level(copy.profile), hush: this.srv.hush(copy.profile), look: { ...copy.profile.loadout } }) : () => ({ name: copy.name, level: 1, hush: 1, look: { ...copy.look } });
-    const lair = this.monster ? null : [...this.map.monsterSpawns].sort((a, b) => dist(b, T) - dist(a, T))[0]; m.mimicAt = Infinity; this.mimicFor = m; this.mimic = new Mimic(this, me ? this.monster : m, copy, prey, { lair, card }); this.send(m, { t: 'mimic', st: 'out', as: this.mimic.card.name, to: prey.profile?.name || prey.name, me, lines: (copy.lines?.length || 0) + (copy.made?.length || 0), ready: -1 });
+    const lair = this.monster ? null : [...this.map.monsterSpawns].sort((a, b) => dist(b, T) - dist(a, T))[0]; m.mimicAt = Infinity; this.mimicFor = m; this.mimic = new Mimic(this, me ? this.monster : m, copy, prey, { lair, card }); this.send(m, { t: 'mimic', st: 'out', as: this.mimic.card.name, to: prey.profile?.name || prey.name, me, lines: (this.voiceOf(copy).lines?.length || 0) + (this.voiceOf(copy).made?.length || 0), ready: -1 });
   }
   /** Tell whoever sent it how it is going. */
   whisper(st) { const m = this.mimicFor, M = this.mimic; if (m && M) this.send(m, { t: 'mimic', st, as: M.card.name, to: M.prey.profile?.name || M.prey.name, me: !M.owner || M.prey === m, ready: -1 }); }

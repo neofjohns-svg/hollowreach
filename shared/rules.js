@@ -8,21 +8,21 @@ export const RULES = {
   // the Hush: grab with one hand, take the head off with the other
   grabRadius: 0.8, grabCooldown: 0.8, holdMin: 0.45, holdMax: 8, ripSpread: 0.75, ripPull: 0.6, snapTwist: 1.3, bleedFor: 60, ripPause: 2.6, dummies: 5, dummyBack: 5, voiceRange: 16, interestRange: 45,
   ability: { duration: 4.5, cooldown: 22, boost: 1.3 },
-  // Latchjaw's tongue: how far it goes (m), how close to the middle of its view somebody has to be (radians), how long it holds them, how long it takes to get them there, how far in front of its face; and how long until the next, or after a miss
-  tongue: { reach: 13, aim: 0.27, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 4 },
+  // Latchjaw's tongue: a shot, straight to where it looked. How far it goes (m), how fast (m/s), how close to somebody's body it has to pass; how long it then holds them, how long it takes to get them there, how far in front of its face; and how long until the next, or after a miss
+  tongue: { reach: 9.5, fast: 24, wide: 0.27, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 6 },
   // Deadfall's eyes: twelve and a half seconds of seeing in the dark
   sight: { duration: 12.5, cooldown: 27 },
   // Choir's scream (s), and how long until the next once it is over. What it costs the others to get about meanwhile: from what pace on (m/s, measured over this many seconds) they leave images, what pace counts as flat out, how long after a hand last pushed off something, how far they must have got from where they were still (m);
   // how far apart the images are (m), how often at most (s), how long each stays and how long it then takes to fade (s), and how many there can be at once
   scream: { duration: 7.5, cooldown: 60, slow: 0.95, over: 0.33, fast: 6, push: 1.2, start: 0.45, gap: 0.5, every: 0.15, stay: 1.5, fade: 1.2, most: 30 },
-  // coming up out of one: how long everybody is warned (s), how far off the hand's line it may be (radians), how far from the image there may be room (m), and how late the word may arrive (s)
-  encore: { warn: 1.5, aim: 0.15, room: 2.2, late: 0.4 },
+  // coming up out of one: how long everybody is warned (s), how far to the side of where they point it may be at most (radians), how far from the image there may be room (m), and how long after it has faded the word may still come (s): the one that is pointed at stays that long
+  encore: { warn: 1.5, aim: 1.1, room: 2.2, late: 1.8 },
   // infection: how far from everybody alive a new monster comes up (m)
   rise: { clear: 12 },
   // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise
   shift: { show: 18, cooldown: 15, again: 0.9 },
   // the mimic: how long it has to be let near somebody (stay, within `near` metres; `away` breaks it off), how long it takes to tear its skin off (turn), and to drag them (at most). start: how far off it appears; life: when it gives up, and fades away (fade: over how long); slap: how fast a hand sees through it (m/s); slur: how slowly it says its last words
-  mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 45, fade: 2.6, near: 2.1, away: 2.9, stay: 1, turn: 2.3, drag: 7, slap: 2.4, slur: 36, lines: 10, made: 14, tape: 9 },
+  mimic: { slot: 240, first: 12, cooldown: 32, again: 6, start: [13, 34], life: 45, fade: 2.6, near: 2.1, away: 2.9, stay: 1, turn: 4.15, drag: 7, slap: 2.4, slur: 36, lines: 10, made: 14, tape: 12 },
 };
 /** Once a minute of the hunt everybody shows through the walls, to everybody. 1 as it starts, fading to 0; 0 the rest of the time. Both ends work it out from the clock. */
 export const revealed = (now, huntAt) => { const t = (now - huntAt) / 1000; if (!(t >= RULES.revealEvery)) return 0; const s = t % RULES.revealEvery; return s < RULES.revealFor ? 1 - s / RULES.revealFor : 0; };

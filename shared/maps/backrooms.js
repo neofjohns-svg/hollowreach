@@ -2,7 +2,7 @@
 // Built for juking: nearly every wall has two or three doorways, no route is a dead end, and pits drop out of a chase to the level below.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/backrooms.js';
 export default () => {
-  const b = new MapBuilder('backrooms', { fog: [0.016, 0.014, 0.007], far: 33, ambient: [0.05, 0.045, 0.03], amb: 'buzz', haze: { far: 23, fog: [0.036, 0.033, 0.022] }, horror: { far: [13, 7.5], beast: 16.5, fog: [0.052, 0.048, 0.034] }, water: [0.008, 0.1, 0.125, 0.4] }), H = 3.5, L = -5, YEL = [1, 0.87, 0.5], SICK = [0.8, 1, 0.5], AMB = [1, 0.6, 0.28], RED = [1, 0.2, 0.12], POOL = [0.55, 0.95, 1], doors = [];
+  const b = new MapBuilder('backrooms', { fog: [0.016, 0.014, 0.007], far: 33, ambient: [0.05, 0.045, 0.03], amb: 'buzz', haze: { far: 23, fog: [0.036, 0.033, 0.022] }, horror: { far: [13, 7.5], beast: 13.5, fog: [0.052, 0.048, 0.034] }, water: [0.008, 0.1, 0.125, 0.4] }), H = 3.5, L = -5, YEL = [1, 0.87, 0.5], SICK = [0.8, 1, 0.5], AMB = [1, 0.6, 0.28], RED = [1, 0.2, 0.12], POOL = [0.55, 0.95, 1], doors = [];
   // --- level 0: carve each area, then stand walls in it
   b.mats('damp', 'wallpaper', 'ceiling');
   b.air(-24, 0, -24, -8, 4, -8);                                    // pillar hall

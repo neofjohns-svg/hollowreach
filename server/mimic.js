@@ -35,6 +35,7 @@ export class Puppet {
   }
 }
 
+const REPLY = ['ok', 'me', 'what', 'hello', 'near', 'here', 'where', 'wait'];
 export class Mimic {
   /** owner: the Hush, or null when somebody practises; copy: whose skin; prey: who it is after; card: how the copied one is listed. */
   constructor(room, owner, copy, prey, { card, lair } = {}) {
@@ -153,8 +154,8 @@ export class Mimic {
   /** Something to say, if this is the time for it. They make off: it calls after them, at once. They have said something: it answers. Else every few seconds, whatever one says from round a corner, on seeing somebody, or beside them. */
   talkTo(now, o, T, d, sees, by) {
     const H = o.hist || [], b = H.at(-1), a = b && (H.findLast((h) => b.t - h.t >= 300) || H[0]), s = b ? (b.t - a.t) / 1000 : 0, q = s > 0.1 ? b.body.head.p : null, off = q ? ((q.x - a.body.head.p.x) * (T.x - this.pos.x) + (q.z - a.body.head.p.z) * (T.z - this.pos.z)) / s / Math.max(0.5, flat(T, this.pos)) : 0, flees = sees && d > 1.6 && d < 15 && off > 1.1, A = o.asked; let why = flees ? 'flee' : by || d < 3 ? 'near' : sees && d < 14 ? 'seen' : 'far', want = MOMENTS[why], due = now > this.said;
-    if (A && A.at !== this.answered && d < 14 && now - A.at < 3500 && ANSWERS[A.k] && !this.talk && now - (this.spokeAt || -1e9) > 1600) { this.wait ??= now + 350 + rnd() * 500; /* a moment to think; whoever goes on talking does not make it start again */ if (now < this.wait) return; this.wait = null; this.answered = A.at; why = 'answer'; want = ANSWERS[A.k]; due = true; } else if (flees && now - (this.called || -1e9) > 3800 && now - (this.spokeAt || -1e9) > 1300) { due = true; this.called = now; }
-    if (!due || this.talk || d > (sees ? 15 : 19)) return; const say = (w) => this.room.lineFor(this.copy, o, w, this.lastLine, w === MOMENTS.far), quiet = now - (this.spokeAt || this.since); let l = say(want); if (!l && why === 'answer') { why = by || d < 3 ? 'near' : sees ? 'seen' : 'far'; l = say(MOMENTS[why]); } if (!l && why !== 'near' && quiet > 1500) l = say(ANYTHING);
+    if (A && A.at !== this.answered && d < 14 && now - A.at < 3500 && ANSWERS[A.k] && !this.talk && now - (this.spokeAt || -1e9) > 1600) { this.wait ??= now + 350 + rnd() * 500; /* a moment to think; whoever goes on talking does not make it start again */ if (now < this.wait) return; this.wait = null; this.answered = A.at; why = 'answer'; want = ANSWERS[A.k]; due = true; } else if (o.spoke && !this.talk && d < 9 && now - o.spoke > 650 && now - o.spoke < 2600 && o.spoke !== this.replied && now - (this.spokeAt || -1e9) > 2200 && now - (A?.at ?? -1e9) > 2600) { this.replied = o.spoke; why = 'reply'; want = REPLY; due = true; } /* they said something, and nobody could make out what: a friend would still say something back */ else if (flees && now - (this.called || -1e9) > 3800 && now - (this.spokeAt || -1e9) > 1300) { due = true; this.called = now; }
+    if (!due || this.talk || d > (sees ? 15 : 19)) return; const say = (w) => this.room.lineFor(this.copy, o, w, this.lastLine, w === MOMENTS.far), quiet = now - (this.spokeAt || this.since); let l = say(want); if (!l && why === 'answer') { why = by || d < 3 ? 'near' : sees ? 'seen' : 'far'; l = say(MOMENTS[why]); } if (!l && (why !== 'near' || quiet > 4000) && quiet > 1500) l = say(ANYTHING); if (!l && (why === 'reply' || quiet > 3500)) l = say(null); /* better to repeat any odd thing they have said than to say nothing at all */
     if (!l) { this.said = now + 500; return; } this.said = now + (why === 'flee' ? 2000 : why === 'far' ? 4200 : 2600) + rnd() * 3000; this.why = why; this.say(l); this.lastLine = l; this.spokeAt = now;
   }
   /** A spot some way along, to keep an eye on. */

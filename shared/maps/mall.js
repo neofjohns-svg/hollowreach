@@ -1,7 +1,7 @@
 // Abandoned Shopping Centre: a three-storey concourse, shops both sides, service corridors behind.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/mall.js';
 export default () => {
-  const b = new MapBuilder('mall', { fog: [0.022, 0.02, 0.03], far: 46, ambient: [0.052, 0.05, 0.068], amb: 'muzak', horror: { far: [15, 8.5], beast: 23, fog: [0.041, 0.038, 0.052], step: 'boot' } });
+  const b = new MapBuilder('mall', { fog: [0.022, 0.02, 0.03], far: 46, ambient: [0.052, 0.05, 0.068], amb: 'muzak', horror: { far: [15, 8.5], beast: 16.5, fog: [0.041, 0.038, 0.052], step: 'boot' } });
   const r = b.r, NEON = [[1, 0.25, 0.55], [0.3, 0.9, 1], [1, 0.75, 0.3], [0.55, 1, 0.45]], MOON = [0.5, 0.62, 1], WARM = [1, 0.72, 0.42];
   b.mats('marble', 'plaster', 'concrete');
   // --- concourse
