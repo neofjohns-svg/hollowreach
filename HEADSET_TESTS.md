@@ -32,6 +32,10 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] Infection: whoever is killed is back as a monster within three seconds, and knows what happened; growing to twice the size is not dizzying; the last survivors still have a chance against several monsters; smooth with many monsters in view
 - [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
 - [ ] Latchjaw's tongue: goes where the monster looks. For whoever it takes: horrible, but not sickening (the view is moved for a second and a half, and stays level)
+- [ ] Choir's scream: frightening, not painful, from next to it and from the far end of the map; with closed eyes you can point to where it is; you know when it is over
+- [ ] While it screams: keeping still, looking round and leaning leave nothing; every real step does. Creeping is worth a try, running is not
+- [ ] As Choir: the red images are clear without hiding everything else, with nine players running as well, at 72 Hz on a Quest 2; it is easy to point at the one you mean
+- [ ] Encore: going dark and coming up elsewhere is not sickening; for the others a second and a half is enough to get away if they go at once
 - [ ] Deadfall's dark eyes: clear, not glaring, the same in both eyes
 - [ ] In horror mode the monster sees half as far as before: is the hunt fair now?
 - [ ] Grip to climb (Settings, Movement): squeezing holds, opening lets go at once, and it never catches by accident on the run

@@ -1,7 +1,7 @@
 // The other ways to play, and what each kind of monster can do. Room calls these; everything they decide, they decide here on the server.
 // Infection: whoever the monster kills comes back as another one. So it goes on until nobody is left, or time runs out.
 // Shapeshifter: the monster walks about as one of the runners, as anybody it likes, until it shows what it is.
-import { randomInt } from 'node:crypto'; import { RULES as R, GAMES, powersOf, tongueHead } from '../shared/rules.js'; import { MASK_MONSTER } from '../shared/collision.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { lineClear } from './validate.js';
+import { randomInt } from 'node:crypto'; import { RULES as R, GAMES, powersOf, tongueHead } from '../shared/rules.js'; import { MASK_MONSTER } from '../shared/collision.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { lineClear } from './validate.js'; import { scream } from './choir.js';
 const pick = (a) => a[randomInt(a.length)], yawOf = (q) => Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)), ahead = (q) => ({ x: -2 * (q.x * q.z + q.w * q.y), y: 2 * (q.w * q.x - q.y * q.z), z: -(1 - 2 * (q.x * q.x + q.y * q.y)) });
 
 // ---------------------------------------------------------------- which game
@@ -55,7 +55,7 @@ export const masked = (m, card, to) => (!m.guise || m.role !== 'monster' ? card 
 /** The button. Which power that is depends on the body it has. */
 export function power(room, m, now) {
   if (!room.hunting || m.role !== 'monster') return; if (room.game === 'shifter') return morph(room, m, now); const k = powersOf(m.profile.loadout)[0], A = R[k === 'rush' ? 'ability' : k]; if (now < (m.readyAt || 0)) return;
-  if (k === 'tongue') return lick(room, m, now); m.readyAt = now + A.cooldown * 1000; if (k === 'rush') m.boostUntil = m.v.boostUntil = now + A.duration * 1000 + 250; room.emit({ e: 'ability', k, slot: m.slot, until: now + A.duration * 1000, ready: m.readyAt });
+  if (k === 'tongue') return lick(room, m, now); if (k === 'scream') return scream(room, m, now); m.readyAt = now + A.cooldown * 1000; if (k === 'rush') m.boostUntil = m.v.boostUntil = now + A.duration * 1000 + 250; room.emit({ e: 'ability', k, slot: m.slot, until: now + A.duration * 1000, ready: m.readyAt });
 }
 /** Out goes the tongue, at whoever it is looking at. */
 export function lick(room, m, now) {

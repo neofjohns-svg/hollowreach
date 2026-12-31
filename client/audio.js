@@ -1,5 +1,5 @@
 // All sound is synthesised at start-up: no samples, no downloads, no licensing questions.
-import { settings } from './settings.js';
+import { settings } from './settings.js'; import { perform } from './scream.js';
 const SR = 24000, TAU = Math.PI * 2, rnd = () => Math.random() * 2 - 1;
 const env = (t, a, d) => (t < a ? t / a : Math.exp(-(t - a) / d));
 const lp = (k) => { let y = 0; return (x) => (y += (x - y) * k); };
@@ -70,13 +70,13 @@ const DEF = {
 };
 export const SOUNDS = Object.keys(DEF);
 export class Sound {
-  constructor() { this.ctx = null; this.live = 0; this.buf = {}; this.loops = {}; this.threat = 0; this.nextCall = 9; this.beat = 0; }
+  constructor() { this.ctx = null; this.live = 0; this.buf = {}; this.loops = {}; this.threat = 0; this.nextCall = 9; this.beat = 0; this.going = {}; }
   async start() {
     if (this.ctx) return this.ctx.resume(); const X = (this.ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 48000 /* what the voice codec uses */ })); const G = (v, to) => { const g = X.createGain(); g.gain.value = v; g.connect(to); return g; };
     const lim = X.createDynamicsCompressor(); lim.threshold.value = -12; lim.ratio.value = 8; lim.connect(X.destination); this.master = G(settings.master, lim); this.sfx = G(0.9, this.master); this.music = G(settings.music, this.master); this.voice = G(settings.voice, this.master); this.verb = X.createConvolver(); this.send = G(0.25, this.verb); this.verb.connect(this.master);
     const ir = X.createBuffer(1, Math.round(X.sampleRate * 1.3), X.sampleRate), d = ir.getChannelData(0), f = lp(0.35); for (let i = 0; i < d.length; i++) d[i] = f(rnd()) * Math.exp(-i / (X.sampleRate * 0.3)); this.verb.buffer = ir;
     for (const k in DEF) { const [dur, mk, loop] = DEF[k], fn = mk(), n = Math.round(dur * SR), b = X.createBuffer(1, n, SR), c = b.getChannelData(0); for (let i = 0; i < n; i++) c[i] = Math.max(-1, Math.min(1, fn(i / SR))); if (loop) { const w = Math.round(0.08 * SR); for (let i = 0; i < w; i++) { const u = i / w; c[n - w + i] = c[n - w + i] * (1 - u) + c[0] * u; } } this.buf[k] = b; }
-    for (const k of ['drone', 'tension', 'chase']) this.loops[k] = this._loop(k, this.music, 0); this.ready = true; await X.resume();
+    for (const k of ['drone', 'tension', 'chase']) this.loops[k] = this._loop(k, this.music, 0); this.ready = true; perform((k, b) => { this.buf[k] = b; }).catch((e) => console.error('No scream:', e)); await X.resume();
   }
   _loop(name, to, vol) { const X = this.ctx, s = X.createBufferSource(), g = X.createGain(); s.buffer = this.buf[name]; s.loop = true; g.gain.value = vol; s.connect(g); g.connect(to); s.start(); return { s, g }; }
   ambience(name) { this.wantAmb = name; if (!this.ready || this.ambName === name) return; this.ambName = name; if (this.amb) { const o = this.amb; o.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.4); o.s.stop(this.ctx.currentTime + 2); } this.amb = this._loop(name, this.sfx, 0); this.amb.g.gain.setTargetAtTime(0.5, this.ctx.currentTime, 1); }
@@ -88,6 +88,12 @@ export class Sound {
   play(name, pos, { vol = 1, rate = 1, ref = 1.5, hrtf = false, roll = 1.2 } = {}) {
     if (!this.ready || !this.buf[name] || this.live > 26 || vol < 0.01) return; const X = this.ctx, s = X.createBufferSource(), g = X.createGain(); s.buffer = this.buf[name]; s.playbackRate.value = rate; g.gain.value = vol; s.connect(g); let out = g; if (pos) { out = this.panner(hrtf, ref, roll); this.place(out, pos); g.connect(out); out.connect(this.send); } out.connect(this.sfx); this.live++; this.played = (this.played || 0) + 1; s.onended = () => { this.live--; out.disconnect(); g.disconnect(); }; s.start();
   }
+  /** A long sound that goes along with whoever makes it. key: whose; from: how many seconds of it are over already; without a pos it is in one's own head. dull 0..1: how much there is in between. */
+  follow(key, name, pos, { from = 0, vol = 1, ref = 6, roll = 0.8 } = {}) {
+    this.cut(key, 0.05); const b = this.buf[name]; if (!this.ready || !b || from >= b.duration - 0.05) return false; const X = this.ctx, s = X.createBufferSource(), g = X.createGain(), f = X.createBiquadFilter(), F = { s, g, f, p: null, vol }; s.buffer = b; f.type = 'lowpass'; f.frequency.value = 11000; g.gain.value = vol; s.connect(g); g.connect(f); let out = f; if (pos) { out = F.p = this.panner(true, ref, roll, 400); this.place(out, pos); f.connect(out); out.connect(this.send); } out.connect(this.sfx); s.onended = () => { out.disconnect(); f.disconnect(); g.disconnect(); if (this.going[key] === F) delete this.going[key]; }; s.start(0, Math.max(0, from)); this.going[key] = F; return true;
+  }
+  carry(key, pos, dull = 0, far = 0) { const F = this.going[key]; if (!F?.p) return; this.place(F.p, pos); F.f.frequency.setTargetAtTime(Math.max(900, 11000 * Math.exp(-far / 45) * (1 - 0.72 * dull)), this.ctx.currentTime, 0.12); F.g.gain.setTargetAtTime(F.vol * (1 - 0.28 * dull), this.ctx.currentTime, 0.12); }
+  cut(key, sec = 0.4) { const F = this.going[key]; if (!F) return; delete this.going[key]; const t = this.ctx.currentTime; F.g.gain.cancelScheduledValues(t); F.g.gain.setTargetAtTime(0, t, sec / 3); F.s.stop(t + sec + 0.05); }
   listener(p, f, u) { const l = this.ctx?.listener; if (!l) return; if (l.positionX) { l.positionX.value = p.x; l.positionY.value = p.y; l.positionZ.value = p.z; l.forwardX.value = f.x; l.forwardY.value = f.y; l.forwardZ.value = f.z; l.upX.value = u.x; l.upY.value = u.y; l.upZ.value = u.z; } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); } }
   /** A treadmill's motor: v is how fast the belt runs, in m/s. */
   motor(i, pos, v) { if (!this.ready) return; this.motors ??= []; let M = this.motors[i]; if (!M) { if (!v) return; M = this.motors[i] = this._loop('belt', this.sfx, 0); M.g.disconnect(); M.p = this.panner(false, 1.4, 1.5, 24); M.g.connect(M.p); M.p.connect(this.sfx); } const t = this.ctx.currentTime; this.place(M.p, pos); M.g.gain.setTargetAtTime(v ? 0.14 + 0.05 * v : 0, t, 0.12); M.s.playbackRate.setTargetAtTime(0.65 + 0.17 * v, t, 0.1); }

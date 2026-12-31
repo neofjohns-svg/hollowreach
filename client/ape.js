@@ -52,12 +52,12 @@ export class Apes {
   }
   /** What only the other bodies have. Hind legs push off against the arms; chains hang straight down, whatever the wrist does; petals open with the mouth, never quite together. */
   limbs(row, G, hands, trunk, head, open, time) {
-    const P = G.R.petals; for (let i = 0; i < 2; i++) {
+    const P = G.R.petals, over = Math.max(0, open - 1) * 2; for (let i = 0; i < 2; i++) {
       const k = i ? -1 : 1; b.copy(hands[k > 0 ? 1 : 0].p).applyMatrix4(inv); const go = Math.max(-0.34, Math.min(0.34, (b.z - G.R.H[2]) * 0.55)); this.bone(row, 22 + i, G.leg ? about(m.makeRotationX(go), G.leg[i]).premultiply(trunk) : trunk);
       this.bone(row, 26 + i, G.feel ? about(m.makeRotationX(0.16 * Math.sin(time * 1.3 + i * 2)).multiply(m2.makeRotationZ(k * 0.2 * Math.sin(time * 0.9 + i))), G.feel[i]).premultiply(trunk) : trunk);
       if (G.chain) { const c = G.chain[i]; m2.fromArray(this.boneOf(row, k > 0 ? 5 : 8)); a.copy(c).applyMatrix4(m2); m.makeRotationZ(0.12 * Math.sin(time * 3.1 + i * 2.4)).multiply(m2.makeRotationX(0.12 * Math.sin(time * 2.6 + i))).scale(size).setPosition(a).multiply(n.makeTranslation(-c.x, -c.y, -c.z)); this.bone(row, 24 + i, m); } else this.bone(row, 24 + i, trunk);
     }
-    if (P) G.petals.forEach((p, i) => { const late = Math.max(0, Math.min(1, open * 1.25 - 0.125 + 0.1 * Math.sin(i * 2.4))), s = late * late * (3 - 2 * late), way = P.fold - s * (P.fold + P.spread) + 0.05 * Math.sin(time * 2.2 + i * 1.9) + 0.025 * Math.sin(time * 13 + i * 4) * s; this.bone(row, 16 + i, about(m.makeRotationAxis(p.axis, way), p.at).premultiply(head)); });
+    if (P) G.petals.forEach((p, i) => { const late = Math.max(0, Math.min(1, open * 1.25 - 0.125 + 0.1 * Math.sin(i * 2.4))), s = late * late * (3 - 2 * late), way = P.fold - s * (P.fold + P.spread) + 0.05 * Math.sin(time * 2.2 + i * 1.9) + 0.025 * Math.sin(time * 13 + i * 4) * s - over * (0.62 + 0.1 * Math.sin(time * 61 + i * 2.1) + 0.12 * Math.sin(time * 37 + i * 5)); /* screaming, they are thrown right back, and shake */ this.bone(row, 16 + i, about(m.makeRotationAxis(p.axis, way), p.at).premultiply(head)); });
   }
   boneOf(row, i) { const D = this.data, o = (row * WIDE + i * 3) * 4, e = new Array(16).fill(0); for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) e[c * 4 + r] = D[o + r * 4 + c]; e[15] = 1; return e;
   }

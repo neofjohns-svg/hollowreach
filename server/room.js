@@ -7,7 +7,7 @@ import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
 import { Dummies } from './dummies.js';
 import { Fitness } from '../shared/fitness.js'; import { KIND } from '../shared/sense.js'; import { Mimic, Habits } from './mimic.js';
-import { chosen, formOf, hunters, plague, risers, disguise, reshape, masked, power, unlick, reeled, tickPowers } from './games.js';
+import { encore, screaming, silence, tickChoir } from './choir.js'; import { chosen, formOf, hunters, plague, risers, disguise, reshape, masked, power, unlick, reeled, tickPowers } from './games.js';
 
 const pick = (a) => a[randomInt(a.length)];
 const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = randomInt(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -44,7 +44,7 @@ export class Room {
   // ---------------------------------------------------------------- membership
   add(conn) {
     let slot = 0; while (this.members.has(slot)) slot++;
-    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, fists: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, lick: null, guise: null, worn: null, readyAt: 0, showAt: 0, showUntil: 0, turned: false, tornBy: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, echo: false, makes: false, tape: [], lines: [], made: [], part: null, asked: null, habits: null, mimicAt: 0, strikes: 0, strikeT: 0, v: null };
+    const m = { slot, conn, profile: conn.profile, connected: true, dcAt: 0, role: 'runner', alive: true, escaped: false, ready: false, epoch: 0, flags: 0, fists: 0, body: null, hist: [], muted: new Set(), reports: new Set(), gagged: false, g: {}, abilityAt: -1e9, boostUntil: 0, grabAt: 0, holding: null, held: null, lick: null, guise: null, worn: null, readyAt: 0, showAt: 0, showUntil: 0, turned: false, tornBy: null, gone: 0, bleedAt: 0, out: false, benchAt: 0, extract: 0, echo: false, makes: false, tape: [], lines: [], made: [], part: null, asked: null, habits: null, mimicAt: 0, scream: null, encore: null, strikes: 0, strikeT: 0, v: null };
     this.members.set(slot, m); conn.member = m; conn.room = this;
     if (this.phase === 'play' || this.phase === 'results') { m.role = 'ghost'; m.alive = false; this._bench(m); } else this.spawn(m, this.mapId === 'gym' ? this.map.spawns[slot % this.map.spawns.length] : pick(this.map.spawns));
     this.sync(); if (this.obj) this.sendObj(m); this.send(m, { t: 'fit', ...this.fit.all() }); return m;
@@ -71,10 +71,10 @@ export class Room {
   /** Out of the round: off to the lobby, in front of the screen. */
   _bench(m) { const G = getMap('gym'), n = this.all.filter((q) => q.out && q !== m).length; m.out = true; this.spawn(m, G.bench[n % G.bench.length], 'gym'); }
   spawn(m, at, map = this.mapId) {
-    this.fit.leave(m.slot, this.now);
+    this.fit.leave(m.slot, this.now); silence(this, m);
     if (m.lick) unlick(this, m); if (m.held?.hand === 2) unlick(this, m.held.by, true); m.holding = m.held = null; m.gone = m.bleedAt = 0; if (map === this.mapId) m.out = false;
     m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, formOf(m)); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.noFlagUntil = this.now + 500;
-    this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: formOf(m), game: m.out ? 'hunt' : this.game, turned: m.turned || undefined });
+    this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: formOf(m), game: m.out ? 'hunt' : this.game, turned: m.turned || undefined, ready: m.role === 'monster' && m.readyAt > this.now ? m.readyAt : undefined });
   }
   // ---------------------------------------------------------------- messaging
   send(m, o) { if (m.conn) m.conn.json(o); }
@@ -113,6 +113,7 @@ export class Room {
       case 'drop': if (m.holding) this._letGo(m, d.vel); break;
       case 'toss': if (m.role === 'monster') this.emit({ e: 'toss', by: m.slot, hand: d.hand === 0 || d.hand === 1 ? d.hand : undefined, vel: cleanVel(d.vel) }); break;
       case 'ability': power(this, m, this.now); break;
+      case 'encore': encore(this, m, d.id, this.now); break;
       case 'mute': if (Number.isInteger(d.slot) && this.members.has(d.slot)) { if (d.v) m.muted.add(d.slot); else m.muted.delete(d.slot); this.sync(); } break;
       case 'report': {
         const o = this.members.get(d.slot); if (!o || o === m || o.reports.has(m.profile.id)) return;
@@ -205,7 +206,7 @@ export class Room {
   sendObj(to) { const o = { t: 'obj', ...this.obj, relays: this.obj.relays.map((r) => ({ i: r.i, p: +r.p.toFixed(2) })) }; if (to) this.send(to, o); else for (const m of this.all) this.send(m, o); this.objDirty = false; this.objSent = this.now; }
 
   tickRound(dt, now) {
-    tickPowers(this, now); if (this.game === 'infection') { for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt; this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); plague(this, now); return this._checkEnd(now); }
+    tickPowers(this, now); tickChoir(this, now); if (this.game === 'infection') { for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt; this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); plague(this, now); return this._checkEnd(now); }
     this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); for (const m of this.all) if (m.role === 'ghost' && !m.out && now >= m.benchAt) { this._bench(m); this.sync(); } // a moment to see what became of them first
     const O = this.obj, runners = this.runnersAlive().filter((m) => !m.held), H = this.map;
     for (const m of this.runnersAlive()) if (m.connected) m.g.survival += dt;
@@ -299,8 +300,8 @@ export class Room {
     this.emit({ e: 'free', slot: o.slot, by: by.slot }); this.sync();
   }
   tickExplore(dt, now) {
-    tickPowers(this, now); this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
-    if (this.dummies && this.dummies.tick(dt, now, hunters(this).find((m) => m.body && !m.guise)?.body.head.p)) this.sync();
+    tickPowers(this, now); tickChoir(this, now); this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
+    if (this.dummies && this.dummies.tick(dt, now, hunters(this).find((m) => m.body && !m.guise)?.body.head.p, screaming(this, now))) this.sync();
   }
   _checkEnd(now = this.now) {
     if (!this.inRound) return; const left = this.runnersAlive(), esc = this.all.filter((m) => m.escaped).length; if (this.game === 'infection') { if (!left.length) return now < this.ripUntil ? undefined : this.endRound('spread'); if (!hunters(this).length && !risers(this).length) return this.endRound('monsterleft'); if (now >= this.endsAt) return this.endRound('time'); return; }
@@ -308,7 +309,7 @@ export class Room {
   }
   endRound(why) {
     // The Hush has only so long: whoever is still alive when time runs out has won.
-    this.mimic?.end('over'); for (const m of this.all) this._letGo(m);
+    this.mimic?.end('over'); for (const m of this.all) { this._letGo(m); silence(this, m); }
     const won = why === 'snuffed' || why === 'spread' ? 'monster' : 'runners'; this.phase = 'results'; this.endsAt = this.now + R.results * 1000 * (this.srv.fast || 1);
     const rows = this.all.filter((m) => m.g.survival !== undefined).map((m) => {
       const was = m.was0, caught = this.game === 'infection' && was === 'runner' && m.role !== 'runner'; m.g.win = was === 'monster' ? won === 'monster' : caught ? false : m.escaped || why === 'monsterleft' || (why === 'time' && m.alive); m.g.distance = m.v ? m.v.travel : 0;
@@ -333,7 +334,7 @@ export class Room {
     const show = this.inRound && revealed(now + 400, this.huntAt) + revealed(now, this.huntAt) > 0; // everyone, however far off, and a moment early
     for (const m of this.all) {
       if (!m.conn) continue; const ghost = m.role === 'ghost';
-      m.conn.bin(encodeSnap(now, doors, list.filter((e) => e.m !== m && (ghost || e.m.role !== 'ghost') && (ghost || !m.body || !this.inRound || show || dist(e.body.head.p, m.body.head.p) < R.interestRange))), true);
+      m.conn.bin(encodeSnap(now, doors, list.filter((e) => e.m !== m && (ghost || e.m.role !== 'ghost') && (ghost || !m.body || !this.inRound || show || e.m.scream /* heard everywhere, so everybody has to know where it is */ || dist(e.body.head.p, m.body.head.p) < R.interestRange))), true);
     }
   }
 }

@@ -12,6 +12,11 @@ export const RULES = {
   tongue: { reach: 13, aim: 0.27, hold: 5, reel: 1.25, near: 1.55, cooldown: 16, miss: 4 },
   // Deadfall's eyes: twelve and a half seconds of seeing in the dark
   sight: { duration: 12.5, cooldown: 27 },
+  // Choir's scream (s), and how long until the next once it is over. What it costs the others to get about meanwhile: from what pace on (m/s, measured over this many seconds) they leave images, what pace counts as flat out, how long after a hand last pushed off something, how far they must have got from where they were still (m);
+  // how far apart the images are (m), how often at most (s), how long each stays and how long it then takes to fade (s), and how many there can be at once
+  scream: { duration: 7.5, cooldown: 60, slow: 0.95, over: 0.33, fast: 6, push: 1.2, start: 0.45, gap: 0.5, every: 0.15, stay: 1.5, fade: 1.2, most: 30 },
+  // coming up out of one: how long everybody is warned (s), how far off the hand's line it may be (radians), how far from the image there may be room (m), and how late the word may arrive (s)
+  encore: { warn: 1.5, aim: 0.15, room: 2.2, late: 0.4 },
   // infection: how far from everybody alive a new monster comes up (m)
   rise: { clear: 12 },
   // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise
@@ -30,7 +35,7 @@ export const ROLES = {
 /** The ways to play. Any of them on any map, by day or in horror mode. */
 export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' } };
 /** What a monster can do depends on which one it is: the first with A, the second, if there is one, with B. */
-export const powersOf = (look) => ({ latchjaw: ['tongue'], deadfall: ['sight'] }[HUSHES[look?.hush]?.body] || ['rush', 'mimic']);
+export const powersOf = (look) => ({ latchjaw: ['tongue'], deadfall: ['sight'], choir: ['scream', 'encore'] }[HUSHES[look?.hush]?.body] || ['rush', 'mimic']);
 /** Where the head of somebody is whom the tongue has: where it caught them, then in front of its face, off the ground and swaying. t: seconds since. */
 export const tongueHead = (head, yaw, from, t) => { const T = RULES.tongue, u = Math.max(0, Math.min(1, (t - 0.16) / T.reel)), k = u * u * (3 - 2 * u), s = Math.sin(t * 2.3) * 0.05 * k, f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, to = { x: head.x + f.x * T.near - f.z * s, y: head.y - 0.12 + Math.sin(t * 3.1) * 0.03, z: head.z + f.z * T.near + f.x * s }, up = Math.sin(Math.PI * u) * 0.3; return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k + up, z: from.z + (to.z - from.z) * k }; };
 export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));

@@ -15,14 +15,14 @@ export class Dummies {
   kill(d, now) { d.alive = false; d.body = null; d.backAt = now + R.dummyBack * 1000; }
   free(d, pos, vel) { d.pos = pos; d.vel = { ...vel }; }
   /** Returns true if someone came back to life. */
-  tick(dt, now, mon) {
+  tick(dt, now, mon, scare = false) { // scare: something is screaming. Every other one of them runs for it, the rest do not dare to move
     let back = false;
     for (const d of this.m.values()) {
       if (!d.alive) { if (now > d.backAt) { const s = [...this.home].sort((a, b) => (mon ? dist(b, mon) - dist(a, mon) : 0)); this.place(d, s[randomInt(Math.min(4, s.length))], now); back = true; } continue; }
       if (d.held) { d.pos = { ...d.body.head.p }; continue; }
-      const near = mon ? dist(mon, d.pos) : 99, run = near < 6 && lineOk(this.w, mon, d.pos); let sp = (run ? 2.6 : 0.7) * [1, 0.6, 0.6, 0][d.gone & 3];
+      const near = mon ? dist(mon, d.pos) : 99, run = near < 6 && lineOk(this.w, mon, d.pos); const bolt = scare && d.slot % 2; let sp = (bolt ? 3.4 : scare ? 0 : run ? 2.6 : 0.7) * [1, 0.6, 0.6, 0][d.gone & 3];
       if (run && now > d.turnAt) { d.yaw = Math.atan2(mon.x - d.pos.x, mon.z - d.pos.z) + rnd() - 0.5; d.turnAt = now + 500; } else if (now > d.turnAt) { d.yaw += (rnd() - 0.5) * 2.4; d.turnAt = now + 1500 + rnd() * 2500; }
-      if (!run && Math.sin(d.t * 0.9 + d.slot) < -0.2) sp = 0; d.t += dt * (0.25 + sp * 0.5); const v = d.vel, air = !this.floor(d, EYE + 0.06);
+      if (!run && !bolt && Math.sin(d.t * 0.9 + d.slot) < -0.2) sp = 0; d.t += dt * (0.25 + sp * 0.5); const v = d.vel, air = !this.floor(d, EYE + 0.06);
       if (!air && sp) for (let k = 0; k < 8 && !this.ahead(d); k++) { d.yaw += 0.8; d.turnAt = now + 600; } // keep away from drops
       if (!air && !this.ahead(d)) sp = 0;
       if (!air) { v.x = -Math.sin(d.yaw) * sp; v.z = -Math.cos(d.yaw) * sp; } v.y = air ? Math.max(-15, v.y - 9.81 * dt) : Math.max(0, v.y);
