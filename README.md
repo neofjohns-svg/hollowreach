@@ -64,6 +64,8 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `shared/rules.js` | Round rules, roles, cosmetics, challenges |
 | `scripts/gorilla.js`, `scripts/hush.js`, `scripts/latchjaw.js`, `scripts/deadfall.js`, `scripts/choir.js`, `scripts/beast.js`, `scripts/sculpt.js` | Sculpt the players, the Hush and its other bodies: one smooth skin each, with bone weights and soft shadows, baked at build time |
 | `server/ways.js` | Waypoints through every map, worked out by the build, so that finding a route costs the server next to nothing |
+| `client/ear.js`, `client/hearing.js`, `assets/ear` | The speech recogniser, and the thread it runs on. Model: k2-fsa, Apache 2.0; runtime: ONNX Runtime Web, MIT |
+| `client/album.js`, `shared/sense.js` | New sentences out of words that were said; what kind of thing a phrase is, and which kind suits which moment |
 | `server/gaze.js` | Where the mimic looks, and how its head gets there; learned from whoever it copies |
 | `server/mimic.js`, `shared/lines.js`, `client/mimic.js` | The mimic: how it finds its way, moves like whoever it copies and picks what to say; which stretches of speech are worth repeating; how its skin comes off |
 | `shared/fitness.js`, `shared/maps/detail/fitness.js`, `client/fitness.js` | The gym off the lobby: treadmills that carry you, weights to lift and throw, a pull-up bar, and the scores. The server keeps one per room; whoever plays alone keeps their own |
@@ -104,10 +106,11 @@ See [HEADSET_TESTS.md](HEADSET_TESTS.md).
 
 ## Voices and the mimic
 
-The monster can send a mimic that repeats things players have said. This is what happens to those sounds:
+The monster can send a mimic that repeats things players have said, and, from players who allow it, says things they never said. This is what happens to those sounds:
 
-- Each headset listens to its own microphone and marks short phrases that were spoken clearly and calmly. It judges the sound only; nothing recognises words.
+- Each headset listens to its own microphone and marks short phrases that were spoken clearly and calmly. A small speech recogniser (`assets/ear`, about 7 MB, fetched once when voice chat is switched on) works out what kind of thing each phrase is: asking where somebody is, calling for help, small talk. It runs inside that player's headset. The words themselves never leave it; the server is told the kind, one of fifteen, and nothing more.
 - The server keeps the marked phrases (at most ten per player, a few seconds each) in memory. Everything else is forgotten within seconds. Nothing is written to disk or sent anywhere but to players in the same room.
-- They are deleted at the end of the round, when the player leaves, when they are reported often enough to be silenced, and at once when they switch off "The monster may copy my voice" under Settings, Sound. With that off, or with voice chat off, nothing is kept in the first place.
+- With "It may make up lines in my voice", the headset also cuts single words out of what its owner said, joins them to new sentences, and checks that they can be understood. This is off until the player has been asked and has said yes. Only sentences from a fixed list can come of it (`PLANS` in `client/album.js`: "wait, it's me", "come here, look"). It is a cut-up of real recordings, not an imitation: there is no model of anybody's voice, and nothing that could be made to say anything else. Finished sentences (at most fourteen) go to the server under the same rules as the phrases above; the words stay in the headset's memory until the game is closed or the setting is switched off.
+- Phrases and sentences are deleted at the end of the round, when the player leaves, when they are reported often enough to be silenced, and at once when they switch off "The monster may copy my voice" under Settings, Sound. With that off, or with voice chat off, nothing is kept, and the recogniser is not even fetched.
 - Whoever has muted a player does not hear them from a mimic either.
-- If it stays silent: turn on voice chat on the web page before entering VR, talk for a bit in the lobby, and look at the room menu while exploring, which says how many things it can repeat.
+- If it stays silent: turn on voice chat on the web page before entering VR, talk for a bit in the lobby, and look at the room menu while exploring, which says how many things it can say. What the recogniser takes for small talk it never repeats.

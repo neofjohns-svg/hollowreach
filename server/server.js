@@ -1,9 +1,9 @@
 import http from 'node:http'; import https from 'node:https'; import fs from 'node:fs'; import path from 'node:path'; import { randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { Room } from './room.js'; import { waysIn } from './ways.js'; import { Profiles } from './profiles.js';
-import { RULES, levelFor, hushLevel, randomName } from '../shared/rules.js'; import { VERSION, MSG_POSE, MSG_VOICE, decodePose } from '../shared/protocol.js';
+import { RULES, levelFor, hushLevel, randomName } from '../shared/rules.js'; import { VERSION, MSG_POSE, MSG_VOICE, MSG_MADE, decodePose } from '../shared/protocol.js';
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.bin': 'application/octet-stream', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wasm': 'application/wasm', '.bin': 'application/octet-stream', '.json': 'application/json', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 
 class Conn {
@@ -66,7 +66,7 @@ export function createServer({ dataDir = null, dist = null, tls = null, fast = 0
       c.alive = true;
       if (isBinary) {
         if (!c.member || !c.allow('bin') || data.length < 4) return;
-        if (data[0] === MSG_POSE) { const p = decodePose(new DataView(data.buffer, data.byteOffset, data.length)); if (p) c.room.onPose(c.member, p); } else if (data[0] === MSG_VOICE && data.length < 700) c.room.onVoice(c.member, data);
+        if (data[0] === MSG_POSE) { const p = decodePose(new DataView(data.buffer, data.byteOffset, data.length)); if (p) c.room.onPose(c.member, p); } else if (data[0] === MSG_VOICE && data.length < 700) c.room.onVoice(c.member, data); else if (data[0] === MSG_MADE) c.room.onMade(c.member, data);
         return;
       }
       if (!c.allow('json')) return; let d; try { d = JSON.parse(data.toString()); } catch { return; }

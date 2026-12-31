@@ -1,7 +1,11 @@
 // Wire format. Poses, snapshots and voice are binary; everything else is small JSON messages.
 import { clamp } from './math.js';
 export const VERSION = 3;
-export const MSG_POSE = 1, MSG_SNAP = 2, MSG_VOICE = 3;
+export const MSG_POSE = 1, MSG_SNAP = 2, MSG_VOICE = 3, MSG_MADE = 4;
+/** A finished sentence for the mimic, as Opus packets of 20 ms, in as many messages as it takes: kind, whether this is the first and the last of them, how many packets, their lengths, the packets. */
+export const packMade = (kind, pk, most = 3600) => { const out = []; for (let i = 0; i < pk.length;) { let n = 0, size = 0; while (i + n < pk.length && n < 250 && (!n || size + pk[i + n].length + 2 < most)) size += pk[i + n++].length + 2; const b = new Uint8Array(4 + size); b[0] = MSG_MADE; b[1] = kind; b[2] = (i ? 0 : 1) | (i + n >= pk.length ? 2 : 0); b[3] = n; let o = 4 + 2 * n; for (let k = 0; k < n; k++) { const d = pk[i + k]; b[4 + 2 * k] = d.length & 255; b[5 + 2 * k] = d.length >> 8; b.set(d, o); o += d.length; } out.push(b); i += n; } return out; };
+/** One such message: { kind, first, last, pk }, or null if it is not one. */
+export const readMade = (b) => { const n = b[3], pk = []; let o = 4 + 2 * n; if (!n || b.length < o) return null; for (let k = 0; k < n; k++) { const l = b[4 + 2 * k] | (b[5 + 2 * k] << 8); if (!l || l > 600 || o + l > b.length) return null; pk.push(b.subarray(o, o + l)); o += l; } return o === b.length ? { kind: b[1], first: !!(b[2] & 1), last: !!(b[2] & 2), pk } : null; };
 export const POSE_HZ = 30, SNAP_HZ = 30;
 export const F_LTOUCH = 1, F_RTOUCH = 2, F_BOOST = 4, F_CARRY = 8, F_GROUND = 16, F_GHOST = 32, F_TEAR = 64, F_LIGHT = 128;
 const Q = 256;               // positions: 1/256 m, +-128 m

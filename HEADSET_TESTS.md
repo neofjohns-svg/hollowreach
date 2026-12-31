@@ -29,6 +29,11 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] A mimic that catches nobody fades away after 45 seconds, smoothly, in both eyes alike
 - [ ] The mimic, as its victim (Explore, as a runner, then Send a mimic after me in the menu): at first glance it passes for a player; it can be slapped or walked away from; the transformation is frightening and not laggy; being dragged is bearable for people who get queasy (the view narrows)
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
+- [ ] Climbing with real arms: walls, tree trunks and ledges, hand over hand. A hand that pulls down should hold; lifting it off lets go at once; pushing off from chest height still jumps
+- [ ] Climbing does not get in the way of running along walls or squeezing through doors
+- [ ] Voice on a headset: a minute of talk, then look at the room menu while exploring: it should know some things said and some never said. Frame rate stays at 72 while it listens (Quest 2)
+- [ ] The mimic's lines make sense where it says them; the made-up ones pass for the player they copy, at least for a second
+- [ ] The mimic climbs like somebody, not like a lift
 - [ ] The mimic's head: does it pass for a person looking about? It should glance at you and away, look up when you speak, and never just stare. Its name tag reads the same as your friend's
 - [ ] With its skin off, the mimic's eyes glow; a torn neck has a stump (both were missing in 1.33.0)
 - [ ] The mimic, with friends who talk: the lines it picks sound natural in a real room with real microphones, and come from the right direction

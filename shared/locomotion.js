@@ -22,6 +22,13 @@ export const DEFAULTS = {
   maxArm: 1.4,             // hand cannot be further than this from the head
   skin: 0.02,              // a resting or climbing hand stays planted within this distance of the surface...
   liftSpeed: 0.1,          // ...but one moving away faster than this (m/s) lets go at once
+  climbHold: 0.9,          // climbing, that is with a wall in hand and nothing underfoot: arms swing in arcs, so a hand that pulls down may drift outwards by this much of its speed
+  climbSkin: 0.14,         // ...and this far before it lets go, taking the body in towards the wall...
+  climbPull: 1.4,          // ...this fast (m/s) at most
+  climbEase: 0.1,          // the middle of such an arc presses into the wall. That moves the body away no faster than this (m/s), unless the hand means it:
+  climbReach: 0.35,        // a hand that goes up a wall faster than this while the other one holds is on its way to the next hold: it slides, and does not push the body down
+  climbRoom: 0.33,         // ...and only while it is closer to the wall than this
+  climbShove: 0.7,         // faster than this into the wall, more into it than along it, and not from overhead, is a push
   launchSpeed: 2.2,        // body leaving a surface faster than this is never held back by a slowing hand,
   launchPush: 0.15,        // once the hand has pushed it this far off a floor...
   launchPushWall: 0.2,     // ...or off a wall, where most contacts are catches and climbing holds
@@ -178,7 +185,7 @@ export class Locomotor {
     dt = clamp(dt, 1e-4, 0.05);
     const wasFree = !this.hands[0].touching && !this.hands[1].touching;
     for (const h of this.hands) { h.was = h.touching; h.touching = false; }
-    for (let i = 0; i < 2; i++) { const h = this.hands[i], q = input.hands[i]; if (!h.carry || !h.load) { h.heavy = null; continue; } h.heavy ??= v3(q.x, q.y, q.z); madd(h.heavy, sub(q, h.heavy, T.a), 1 - Math.exp(-dt * (30 - 22 * h.load))); } // a heavy thing in the hand comes along late
+    for (let i = 0; i < 2; i++) { const h = this.hands[i], q = input.hands[i]; h.reach = false; if (!h.carry || !h.load) { h.heavy = null; continue; } h.heavy ??= v3(q.x, q.y, q.z); madd(h.heavy, sub(q, h.heavy, T.a), 1 - Math.exp(-dt * (30 - 22 * h.load))); } // a heavy thing in the hand comes along late
     w.depenetrate(this.head, p.headRadius * s, this.mask);   // e.g. a door closed on us
 
     this._water(dt, input);
@@ -207,14 +214,15 @@ export class Locomotor {
       }
       const belt = h.was && h.prim?.flow; if (belt) { h.pos.x += belt.x * dt; h.pos.z += belt.z * dt; } // planted on something that runs: carried along with it
       const local = rotY(sub(input.hands[i], h.prevLocal, T.a), this.yaw, v3()); // the arm's own motion this frame
-      const lifting = dot(local, h.normal) > p.liftSpeed * s * dt;
+      const high = !this.grounded || h.pos.y > want.y - 0.1 * s, down = Math.max(0, -local.y), climbs = h.was && high && Math.abs(h.normal.y) < 0.5 && !lame, lifting = dot(local, h.normal) > p.liftSpeed * s * dt + (climbs ? p.climbHold * down : 0);
+      h.reach = climbs && this.hands[1 - i].was && local.y > p.climbReach * s * dt; if (h.reach) { h.skin = false; continue; }
       if (h.loose) h.loose = Math.max(0, h.loose - dt); else w.depenetrate(h.pos, p.handRadius * s * 0.98, this.mask, 2);
       const m = v3(t.x - h.pos.x, t.y - h.pos.y - 2 * GRAVITY * dt * dt, t.z - h.pos.z);
       const out = v3();
       const hit = this._handCast(h.pos, m, out, h);
       let held = false;
       if (!hit && h.was && !lifting) {   // still within the contact skin?
-        const nn = set(T.a, -h.normal.x * p.skin * s, -h.normal.y * p.skin * s, -h.normal.z * p.skin * s);
+        const far = (climbs ? p.climbSkin : p.skin) * s, nn = set(T.a, -h.normal.x * far, -h.normal.y * far, -h.normal.z * far);
         const k = w.sphereCast(t, p.handRadius * s, nn, this.mask, h.loose ? isBar : null);
         if (k) { held = true; h.skin = true; h.prim = k.prim; set(h.normal, k.nx, k.ny, k.nz); }
       } else h.skin = false;
@@ -224,7 +232,9 @@ export class Locomotor {
       }
       if (hit || held) {
         if (h.was) sub(h.pos, t, h.off); else sub(out, t, h.off);
-        if (h.skin) madd(h.off, h.normal, -dot(h.off, h.normal)); // drag along the surface, never towards it
+        const press = dot(h.off, h.normal), wall = high && Math.abs(h.normal.y) < 0.5 && !lame;
+        if (h.skin) madd(h.off, h.normal, (climbs && wall ? Math.max(press, -p.climbPull * s * dt) : 0) - press); // drag along the surface, never towards it, but for climbing
+        else if (wall && press > 0) { const into = -dot(local, h.normal), shove = into > p.climbShove * s * dt && into > down && h.pos.y < want.y + 0.15 * s; madd(h.off, h.normal, Math.min(press, (shove ? into : 0) + (dot(sub(want, h.pos, T.a), h.normal) < p.climbRoom * s ? p.climbEase * s * dt : 0)) - press); }
         let hold = false; if (lame && h.normal.y > 0.6) {
           if (!h.was) h.rise = 0; const jump = h.rise + h.off.y > p.lameJump * s, e = this.entry, eh = Math.hypot(e.x, e.z), back = eh > 0.4 ? (h.off.x * e.x + h.off.z * e.z) / eh : 0; hold = !jump;
           h.off.y = Math.min(h.off.y, (jump ? p.lameLeap : p.lameLift) * s * dt); h.rise += Math.max(0, h.off.y); if (hold && back < 0) { h.off.x -= (back * e.x) / eh; h.off.z -= (back * e.z) / eh; } // still reaching forward as it lands: that is not a push backwards
@@ -297,7 +307,7 @@ export class Locomotor {
       if (h.ghost) { h.ghost = this._placeHand(i); copy(h.prevLocal, input.hands[i]); continue; }
       const d = sub(t, h.pos, v3());
       const out = v3();
-      h.slide = h.touching && n === 2 && len(d) > 0.1 * s; // two hands pulling apart: one has to give, or they would store up a pull
+      h.slide = h.reach || (h.touching && n === 2 && len(d) > 0.1 * s); // two hands pulling apart: one has to give, or they would store up a pull
       const hit = this._handCast(h.pos, d, out, h);
       copy(h.pos, out);
       if (hit && !(launched && !n)) h.touching = true;

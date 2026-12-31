@@ -1,5 +1,5 @@
 // The mimic, as it is seen: a friend like any other, until it has hold of somebody. Then the skin comes off. What it does and whom it follows is the server's business (server/mimic.js).
-import * as THREE from 'three'; import { RULES } from '../shared/rules.js'; import { clamp } from '../shared/math.js'; import { settings } from './settings.js';
+import * as THREE from 'three'; import { RULES } from '../shared/rules.js'; import { clamp } from '../shared/math.js'; import { settings, save } from './settings.js';
 const R = RULES.mimic, V = (p) => new THREE.Vector3(p.x, p.y, p.z), UP = new THREE.Vector3(0, 1, 0), ease = (t) => t * t * (3 - 2 * t), P = (t, a, b) => ease(clamp((t - a) / (b - a), 0, 1)), E = new THREE.Euler(), Qe = (x, y, z) => new THREE.Quaternion().setFromEuler(E.set(x, y, z, 'YXZ')), from = (a, k, b) => (k >= 1 ? b : new THREE.Quaternion(a.x, a.y, a.z, a.w).slerp(b, k));
 /** When things happen, in seconds from the moment it takes hold: it looks at them, reaches for its own scalp, tears downwards, throws the skin away, and howls. */
 export const CUE = { reach: 0.32, rip: 0.72, bare: 1.58, fling: 1.86 };
@@ -16,9 +16,14 @@ export function act(b, f, now, prey) {
 }
 
 export class Mimics {
-  constructor(app) { this.app = app; this.f = null; this.ready = 0; this.done = {}; this.last = null; this.told = false; this.known = 0; }
+  constructor(app) { this.app = app; this.f = null; this.ready = 0; this.done = {}; this.last = null; this.told = false; this.known = 0; this.made = 0; }
   /** The one in the room, or null. */
   get card() { return this.app.fake || null; }
+  /** Has this player been asked yet whether it may make up things in their voice? Once is enough. */
+  get asks() { return this.app.voice.state === 'on' && settings.mimic && settings.made === null; }
+  answer(yes) { settings.made = yes; save(); this.app.voice.agree(); this.app.ui.go(this.app.room ? 'room' : 'home'); }
+  /** How much it has to say. */
+  get stock() { const n = this.known, m = this.made; return !n && !m ? 'It has heard nothing yet. Talk a little' : `It knows ${n} thing${n === 1 ? '' : 's'} you said${m ? `, and ${m} you never did` : ''}`; }
   /** Why it would have nothing to say in our own voice, and what to do about it. */
   silent() { const V = this.app.voice.state; return V !== 'on' ? ['It has no voice: voice chat is off', 'Leave VR and press Turn on voice chat'] : !settings.mimic ? ['It may not copy your voice', 'Settings, Sound: allow it'] : !settings.mic ? ['It has no voice: you are muted', 'Press Y to open your microphone'] : ['It has not heard you say anything yet', 'Talk for a bit, then try again']; }
   /** As the Hush: send one out. */
