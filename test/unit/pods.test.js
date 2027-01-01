@@ -38,3 +38,6 @@ test('who is the monster: once somebody has been it their chance is nothing, and
   // longer without means likelier
   R.turns.clear(); [0, 1, 2, 5].forEach((t, i) => R.turns.set(m[i].profile.id, t)); assert.deepEqual(odds(), [0, 13, 25, 63]); const two = setup(['ann', 'bob']); two.srv.pickMonster = null; const was = []; for (let k = 0; k < 6; k++) { for (const q of two.m) two.R.onMessage(q, { t: 'ready', v: true }); two.go(12, () => two.R.phase === 'play'); was.push(two.m.findIndex((q) => q.role === 'monster')); two.R.toLobby(); } assert.ok(was.every((q, k) => !k || q !== was[k - 1]), `two take turns: ${was}`); const one = setup(['ann']); assert.equal(one.R.odds(one.m[0]), undefined);
 });
+test('just out of a pod, nothing of the monster’s can take them: not its tongue either. A moment later it can', () => {
+  const S = begin(['mon', 'ann']), [mon, ann] = S.m; S.at[1] = { ...S.R.map.spawns[0] }; S.at[0] = { ...S.at[1], z: S.at[1].z + 2.5 }; S.hands[0] = [FAR, FAR]; S.go(0.5); const shoot = () => { mon.shot = { at: T, from: { ...S.at[0] }, f: v(0, 0, -1), l: 5, d: 0 }; S.go(0.4); }; ann.safe = T + 2500; shoot(); assert.ok(!ann.held); ann.safe = 0; shoot(); assert.equal(ann.held?.hand, 2, 'the very same shot');
+});
