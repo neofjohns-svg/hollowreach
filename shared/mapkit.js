@@ -122,8 +122,8 @@ export class MapBuilder {
   }
   /** A place where a computer can stand, with nothing there yet. */
   spot(x, y, z) { this.relays.push({ x, y: y + 0.98, z }); return this; }
-  /** For a bigger map: take away the pedestals and the ways out it has. Where the pedestals stood are places for computers now. */
-  bare() { this.props = this.props.filter((p) => !p.goal); this.exits = []; return this; }
+  /** For a bigger map: take away the pedestals and the ways out it has. Where the pedestals stood are places for computers now, but for those with no room to sit (not: which). */
+  bare(not = []) { this.props = this.props.filter((p) => !p.goal); this.exits = []; this.relays = this.relays.filter((_, i) => !not.includes(i)); return this; }
   cell(x, y, z) { this.cells.push({ x, y: y + 0.55, z }); return this; }
   exit(x, y, z, axis = 'x') {
     for (const s of [-1, 1]) this.box(x + (axis === 'x' ? s * 1.5 : 0), y, z + (axis === 'x' ? 0 : s * 1.5), 0.3, 2.9, 0.3, 'hazard').goal = true;

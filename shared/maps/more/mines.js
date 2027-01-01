@@ -1,7 +1,7 @@
 // The mines, bigger: three more caverns on either side, tied in by tunnels that all lead round in a loop.
 import { kit } from '../kit.js';
 export default (b, { oil }) => {
-  b.bare(); const K = kit(b, 'wings'), { R, at, pick, N } = K, OIL = [1, 0.62, 0.28], BLUE = [0.35, 0.6, 1], VIO = [0.7, 0.45, 1], TEAL = [0.25, 1, 0.8], M = { floor: 'dirt', wall: 'rock', ceil: 'rock' }, t = (...a) => b.tunnel(...a, M);
+  b.bare([2, 3]); const K = kit(b, 'wings'), { R, at, pick, N } = K, OIL = [1, 0.62, 0.28], BLUE = [0.35, 0.6, 1], VIO = [0.7, 0.45, 1], TEAL = [0.25, 1, 0.8], M = { floor: 'dirt', wall: 'rock', ceil: 'rock' }, t = (...a) => b.tunnel(...a, M);
   const SPOTS = [[-76, -6, 4.6], [-61, -6, 8.4], [-70, -2, -27], [-55.6, -2, -33.4], [-70, -9, 30], [-56, -9, 22.6], [74, 0, 1], [72, 0, -12.4], [68.6, -6, -33], [57, -6, -25.6], [69, -8, 23], [60, -8, 35]];
   // --- west: old workings, the bat cave, the salt cave
   b.cavern(-66, -6, 0, 15, 12, M).cavern(-62, -2, -29, 11.5, 9, M).cavern(-62, -9, 28, 12, 9, M);

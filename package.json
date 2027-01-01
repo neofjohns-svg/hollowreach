@@ -12,7 +12,7 @@
     "start": "node server/index.js",
     "start:lan": "node server/index.js --https",
     "bot": "node scripts/bot.js",
-    "test": "node --test test/unit/*.test.js",
+    "test": "node --test test/unit/*.test.js && node --test test/maps/*.test.js",
     "test:e2e": "node test/e2e/run.js"
   },
   "dependencies": {
