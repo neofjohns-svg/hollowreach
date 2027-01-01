@@ -12,6 +12,12 @@ export function spread(l, n, rnd) {
   const sets = []; for (let t = 0; t < 40; t++) { const left = [...l], out = [left.splice(rnd(left.length), 1)[0]]; while (out.length < n && left.length) { const far = left.map((p) => Math.min(...out.map((q) => apart(p, q)))), top = Math.max(...far), good = far.map((d, i) => [d, i]).filter(([d]) => d > top * 0.86); out.push(left.splice(good[rnd(good.length)][1], 1)[0]); } sets.push([Math.min(...out.flatMap((p, i) => out.slice(i + 1).map((q) => apart(p, q)))), out]); }
   sets.sort((a, b) => b[0] - a[0]); return sets[rnd(6)][1];
 }
+/** Where freeze pods can stand: where computers can, if there is room for something rounder and taller. */
+export const podSpots = (l, w) => l.map((d) => ({ ...d, x: d.x - Math.sin(d.yaw) * 0.12, z: d.z - Math.cos(d.yaw) * 0.12 })).filter((d) => [0.65, 1.2, 1.75].every((h) => w.distance({ x: d.x, y: d.y + h, z: d.z }, 1) > 0.5) && w.distance(podFront(d), 1) > 0.2 && !!w.sphereCast(podFront(d), 0.1, { x: 0, y: -1.1, z: 0 }));
+/** In a pod: where somebody's head is; where its handle is; and where they stand once they are out. */
+export const podHead = (p) => ({ x: p.x, y: p.y + F.pods.head, z: p.z });
+export const podGrip = (p) => { const [a, b, h] = F.pods.grip, s = Math.sin(p.yaw), c = Math.cos(p.yaw); return { x: p.x - s * a + c * b, y: p.y + h, z: p.z - c * a - s * b }; };
+export const podFront = (p, k = 1.2) => ({ x: p.x - Math.sin(p.yaw) * k, y: p.y + 0.75, z: p.z - Math.cos(p.yaw) * k });
 /** Can a hand get there from in front of the door? */
 export const seen = (w, e, way, p) => { const x = e.axis === 'x', c = { x: e.x + (x ? 0 : way * 1.6), y: e.y - 0.2, z: e.z + (x ? way * 1.6 : 0) }, q = { x: p.x + (x ? 0 : way * 0.16), y: p.y, z: p.z + (x ? way * 0.16 : 0) }; return w.distance(q, 1) > 0.1 && !w.sphereCast(c, 0.05, { x: q.x - c.x, y: q.y - c.y, z: q.z - c.z }); };
 /** The two exits farthest from each other, and for each which side one comes from (way: 1 or -1, along x or z) and where its two panels are. */

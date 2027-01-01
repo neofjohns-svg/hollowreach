@@ -3,7 +3,7 @@
 import { createHash, createHmac, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SHOP, DEFAULT_LOADOUT, KILL_XP, levelFor, xpForLevel, hushLevel, hushXpFor, HUSHES, dailyChallenges, dayKey, randomName, has } from '../shared/rules.js';
+import { RULES, SHOP, DEFAULT_LOADOUT, KILL_XP, levelFor, xpForLevel, hushLevel, hushXpFor, HUSHES, dailyChallenges, dayKey, randomName, has } from '../shared/rules.js';
 
 const hash = (t) => createHash('sha256').update(t).digest('hex'), TOKEN = /^[0-9a-f]{48}$/;
 const STATS = ['rounds', 'wins', 'escapes', 'tags', 'survival', 'relays', 'cells', 'distance', 'bestSurvival'], num = (v) => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
@@ -68,7 +68,7 @@ export class Profiles {
   equip(p, kind, id) { if (typeof kind !== 'string' || typeof id !== 'string' || !Object.hasOwn(SHOP, kind) || !this.owns(p, kind, id)) return 'Not owned'; p.loadout[kind] = id; this.dirty = true; return null; }
   /** Apply a finished round. gains = counters for this round. Runners grow by what they do, the Hush only by its kills. Returns what was earned: xp as a runner, hush as the monster. */
   award(p, g, role = 'runner') {
-    this._day(p); const s = p.stats, mon = role === 'monster'; let xp = mon ? 0 : 40 + Math.floor((g.survival || 0) / 4) + (g.relays || 0) * 30 + (g.cells || 0) * 40 + (g.doors || 0) * 40 + (g.escapes || 0) * 100 + (g.win ? 80 : 0), hush = (g.tags || 0) * KILL_XP /* in Infection also of those who only became a monster later */, coins = Math.floor(xp / 4) + (mon ? 10 : 0) + (g.tags || 0) * 25; const done = [];
+    this._day(p); const s = p.stats, mon = role === 'monster'; let xp = mon ? 0 : 40 + Math.floor((g.survival || 0) / 4) + (g.relays || 0) * 30 + (g.cells || 0) * 40 + (g.doors || 0) * 40 + (g.saves || 0) * RULES.flee.pods.saved + (g.escapes || 0) * 100 + (g.win ? 80 : 0), hush = (g.tags || 0) * KILL_XP + (g.caught || 0) * RULES.flee.pods.xp /* in Infection also of those who only became a monster later */, coins = Math.floor(xp / 4) + (mon ? 10 : 0) + (g.tags || 0) * 25; const done = [];
     s.rounds++; if (g.win) s.wins++; for (const k of ['escapes', 'tags', 'survival', 'relays', 'cells', 'distance']) s[k] += Math.floor(g[k] || 0); s.bestSurvival = Math.max(s.bestSurvival, Math.floor(g.survival || 0));
     const prog = { ...g, rounds: 1 };
     for (const c of dailyChallenges(p.daily.day)) { p.daily.prog[c.key] = (p.daily.prog[c.key] || 0) + (Number(prog[c.key]) || 0); if (!p.daily.done.includes(c.id) && p.daily.prog[c.key] >= c.goal) { p.daily.done.push(c.id); if (c.key === 'tags') hush += c.xp; else xp += c.xp; coins += c.coins; done.push(c.text); } }

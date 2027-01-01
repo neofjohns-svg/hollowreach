@@ -2,12 +2,12 @@
 import { randomInt } from 'node:crypto'; import { staticWorld, getMap } from '../shared/maps/index.js'; import { RULES as R, BODIES, FLAMES } from '../shared/rules.js'; import { F_GROUND } from '../shared/protocol.js'; import { dist } from '../shared/math.js';
 const Q = (yaw) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }), rnd = () => randomInt(1000) / 1000, keys = (o) => Object.keys(o), EYE = 0.5;
 export class Dummies {
-  constructor(mapId, near, now) {
+  constructor(mapId, near, now, n = R.dummies) {
     this.w = staticWorld(mapId); this.m = new Map(); this.home = getMap(mapId).spawns; const free = [...this.home].sort((a, b) => dist(b, near) - dist(a, near));
-    for (let i = 0; i < R.dummies; i++) { const look = { hat: 'none', body: keys(BODIES)[i % keys(BODIES).length], flame: keys(FLAMES)[i % keys(FLAMES).length] }; const d = { slot: 200 + i, role: 'runner', alive: true, connected: true, held: null, hist: [], look, name: `Dummy ${i + 1}`, yaw: rnd() * 6.28, t: rnd() * 9, turnAt: 0, vel: { x: 0, y: 0, z: 0 }, backAt: 0 }; this.m.set(d.slot, d); this.place(d, free[i % free.length], now); }
+    for (let i = 0; i < n; i++) { const look = { hat: 'none', body: keys(BODIES)[i % keys(BODIES).length], flame: keys(FLAMES)[i % keys(FLAMES).length] }; const d = { slot: 200 + i, role: 'runner', alive: true, connected: true, held: null, hist: [], look, name: `Dummy ${i + 1}`, yaw: rnd() * 6.28, t: rnd() * 9, turnAt: 0, vel: { x: 0, y: 0, z: 0 }, backAt: 0 }; this.m.set(d.slot, d); this.place(d, free[i % free.length], now); }
   }
   get(slot) { return this.m.get(slot); }
-  place(d, p, now) { d.pos = { x: p.x, y: p.y, z: p.z }; d.vel = { x: 0, y: 0, z: 0 }; d.alive = true; d.held = null; d.gone = d.bleedAt = 0; d.role = 'runner'; d.hist.length = 0; this.pose(d, now); }
+  place(d, p, now) { d.pos = { x: p.x, y: p.y, z: p.z }; d.vel = { x: 0, y: 0, z: 0 }; d.alive = true; d.held = null; d.gone = d.bleedAt = d.cold = d.safe = 0; d.role = 'runner'; d.hist.length = 0; this.pose(d, now); }
   pose(d, now) { // crawls on its arms like a player would
     const f = { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, r = { x: -f.z, z: f.x }, p = d.pos, q = Q(d.yaw), hand = (s) => { const a = d.t * 7 + (s > 0 ? Math.PI : 0), k = Math.cos(a) * 0.3; return { p: { x: p.x + r.x * 0.24 * s + f.x * k, y: p.y - 0.43 + Math.max(0, Math.sin(a)) * 0.2, z: p.z + r.z * 0.24 * s + f.z * k }, q }; };
     d.body = { head: { p: { ...p }, q }, hands: [hand(-1), hand(1)] }; d.hist.push({ t: now, body: d.body }); while (now - d.hist[0].t > 700) d.hist.shift();

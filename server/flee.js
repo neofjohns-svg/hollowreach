@@ -1,18 +1,18 @@
 // Flee the Monkey. Six computers stand about the map, as far apart as they can be. Hack any five and two exits, at opposite ends, can be opened; whoever goes through one is out. One to spare, so that sitting beside a computer stops nobody.
 // Who is hacking, how far it has got and whether somebody was in time is decided here. The headset says when its owner pressed; whether that can be true, and whether it was in the white, is checked.
-import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { desks, exitsOf, inWhite, keysOf, needle, spread } from '../shared/flee.js';
+import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { apart, desks, exitsOf, inWhite, keysOf, needle, podFront, podGrip, podHead, podSpots, spread } from '../shared/flee.js'; import { hunters } from './games.js';
 const F = RULES.flee, C = F.check, between = ([a, b]) => a + ((b - a) * randomInt(10000)) / 10000;
-const places = new Map(), placesOf = (room) => { let p = places.get(room.mapId); if (!p) { const w = staticWorld(room.mapId); places.set(room.mapId, (p = { desks: desks(room.map, w), exits: exitsOf(room.map, w) })); } return p; };
+const places = new Map(), placesOf = (room) => { let p = places.get(room.mapId); if (!p) { const w = staticWorld(room.mapId); const l = desks(room.map, w); places.set(room.mapId, (p = { desks: l, pods: podSpots(l, w), exits: exitsOf(room.map, w) })); } return p; };
 
 /** Put them up. Gives what the room keeps as its objective. */
 export function setUp(room) {
-  const P = placesOf(room); for (const m of room.all) m.hack = null;
-  return { relays: [], cells: [], gates: [], open: -1, need: F.need, done: 0, on: false, pcs: spread(P.desks, F.pcs, (k) => randomInt(k)).map((d) => ({ i: d.i, x: d.x, y: d.y, z: d.z, yaw: d.yaw, keys: keysOf(d), p: 0, n: 0, err: 0, by: new Map() })), doors: P.exits.map((e) => ({ ...e, p: 0, open: false, last: -1e9, by: -1 })) };
+  const P = placesOf(room); for (const m of room.all) { m.hack = null; m.cold = 0; m.safe = 0; } const at = spread(P.desks, F.pcs, (k) => randomInt(k)), rest = P.pods.filter((p) => at.every((c) => apart(p, c) > 8) && P.exits.every((e) => apart(p, e) > 5));
+  return { relays: [], cells: [], gates: [], open: -1, need: F.need, done: 0, on: false, pods: spread(rest, F.pods.many, (k) => randomInt(k)).map((p, i) => ({ slot: F.pods.slot + i, x: p.x, y: p.y, z: p.z, yaw: p.yaw, grip: podGrip(p), who: -1, by: -1, until: 0, help: 0, last: 0, mate: -1 })), pcs: at.map((d) => ({ i: d.i, x: d.x, y: d.y, z: d.z, yaw: d.yaw, keys: keysOf(d), p: 0, n: 0, err: 0, by: new Map() })), doors: P.exits.map((e) => ({ ...e, p: 0, open: false, last: -1e9, by: -1 })) };
 }
 /** All of it, for somebody who has just come in. */
-export const layout = (O) => ({ t: 'obj', relays: [], cells: [], open: -1, need: O.need, done: O.done, on: O.on, pcs: O.pcs.map(({ i, x, y, z, yaw, p, n, err }) => ({ i, x, y, z, yaw, p: +p.toFixed(3), n, err })), doors: O.doors.map(({ i, x, y, z, axis, way, pads, p, open }) => ({ i, x, y, z, axis, way, pads, p: +p.toFixed(3), open })) });
+export const layout = (O) => ({ t: 'obj', relays: [], cells: [], open: -1, need: O.need, done: O.done, on: O.on, pcs: O.pcs.map(({ i, x, y, z, yaw, p, n, err }) => ({ i, x, y, z, yaw, p: +p.toFixed(3), n, err })), doors: O.doors.map(({ i, x, y, z, axis, way, pads, p, open }) => ({ i, x, y, z, axis, way, pads, p: +p.toFixed(3), open })), pods: O.pods.map(({ slot, x, y, z, yaw, grip, who, until, help }) => ({ slot, x, y, z, yaw, grip, who, until, help: +help.toFixed(3) })) });
 /** Only what changes, several times a second while somebody is at it. */
-const news = (O) => ({ t: 'pcs', need: O.need, done: O.done, on: O.on, p: O.pcs.map((c) => Math.round(c.p * 1000)), n: O.pcs.map((c) => c.n), err: O.pcs.map((c) => c.err), d: O.doors.map((d) => (d.open ? 1000 : Math.min(999, Math.round(d.p * 1000)))) });
+const news = (O) => ({ t: 'pcs', need: O.need, done: O.done, on: O.on, p: O.pcs.map((c) => Math.round(c.p * 1000)), n: O.pcs.map((c) => c.n), err: O.pcs.map((c) => c.err), d: O.doors.map((d) => (d.open ? 1000 : Math.min(999, Math.round(d.p * 1000)))), w: O.pods.map((p) => p.who), u: O.pods.map((p) => p.until), h: O.pods.map((p) => Math.round(p.help * 100)) });
 const tell = (room, now) => { room.objDirty = false; room.objSent = now; const s = JSON.stringify(news(room.obj)); for (const m of room.all) if (m.conn) m.conn.raw(s); };
 
 /** At a computer: which one, what they have put in since they came, when the next circle is due, and the one they have now. */
@@ -33,6 +33,7 @@ export function tickFlee(room, dt, now) {
     if (!d.open) { const m = R.find((q) => d.pads.some((p) => handsOn(q, p, F.padReach))); if (m) { if (!d.p) room.emit({ e: 'door', st: 'start', i: d.i, slot: m.slot }); d.last = now; d.by = m.slot; d.p = Math.min(1, d.p + dt / F.door); room.objDirty = true; if (d.p >= 1) { d.open = true; m.g.doors = (m.g.doors || 0) + 1; room.emit({ e: 'door', st: 'open', i: d.i, slot: m.slot }); tell(room, now); } } else if (d.p && now - d.last > F.slip * 1000) { d.p = 0; room.objDirty = true; room.emit({ e: 'door', st: 'stop', i: d.i }); } }
     if (d.open) for (const m of R) if (m.body && !m.escaped && inDoor(m.body.head.p, d)) out(room, m, d, now);
   }
+  tickPods(room, R, dt, now);
   if (room.objDirty && now - (room.objSent || 0) > 180) tell(room, now);
 }
 const inDoor = (p, d) => { const a = d.axis === 'x' ? p.x - d.x : p.z - d.z, b = d.axis === 'x' ? p.z - d.z : p.x - d.x; return Math.abs(a) < 1.35 && Math.abs(b) < 0.75 && p.y > d.y - 0.2 && p.y < d.y + 2.9; };
@@ -51,3 +52,24 @@ function leave(room, m, now) { if (m.hack?.check && now > m.hack.check.at - C.re
 export function press(room, m, d) {
   const K = m.hack, c = K?.check; if (!c || d.id !== c.id || typeof d.u !== 'number') return; const now = room.now, mine = needle(c, now); if (d.u < 0) return; /* it has not started yet */ if (inWhite(c, d.u) && Math.abs(mine - d.u) * C.spin * 1000 < C.late) { K.check = null; room.send(m, { t: 'check', id: c.id, st: 'hit' }); } else miss(room, m, now);
 }
+
+// ---------------------------------------------------------------- freeze pods
+const anybody = (room, slot) => room.members.get(slot) || room.dummies?.get(slot);
+/** In they go: out of the hand that had them, if one had. They stay until somebody gets them out, or until they have been in pods for a minute altogether. */
+export function freeze(room, m, o, p) {
+  const now = room.now; if (m) { m.holding = null; m.grabAt = now; if (!o.cold && m.g?.tags !== undefined) m.g.caught = (m.g.caught || 0) + 1; } o.held = { by: p, hand: 3, at: now }; p.who = o.slot; p.by = m ? m.slot : -1; p.until = Math.round(now + F.pods.time * 1000 - (o.cold || 0)); p.help = 0; p.mate = -1; if (o.hack) leave(room, o, now); if (o.body) room._carry(o, o.body); room.emit({ e: 'pod', st: 'in', slot: o.slot, by: p.by, pod: p.slot, until: p.until, first: !o.cold || undefined }); room.objDirty = true; room.sync();
+}
+/** Out again, in front of it, with what they have left of their minute. by: who did it. */
+export function thaw(room, o, by = null) {
+  const p = o.held?.by; if (!p || o.held.hand !== 3) return; const now = room.now; p.who = p.mate = -1; p.help = p.until = 0; o.safe = now + F.pods.safe * 1000; if (by?.g) by.g.saves = (by.g.saves || 0) + 1; room._setDown(o, p, podFront(p)); room.emit({ e: 'pod', st: 'out', slot: o.slot, by: by ? by.slot : -1, pod: p.slot, left: Math.max(0, Math.round(F.pods.time - (o.cold || 0) / 1000)) }); room.objDirty = true;
+}
+function tickPods(room, R, dt, now) {
+  const O = room.obj, P = F.pods; for (const m of hunters(room)) { const o = m.holding; if (!o?.body || o.held.hand > 1 || now - o.held.at < 250) continue; const h = o.body.head.p, p = O.pods.find((q) => q.who < 0 && Math.hypot(h.x - q.x, h.z - q.z) < P.near && h.y > q.y - 0.3 && h.y < q.y + 2.5); if (p) freeze(room, m, o, p); }
+  for (const p of O.pods) {
+    if (p.who < 0) continue; const o = anybody(room, p.who); if (!o || !o.alive || o.held?.by !== p) { p.who = p.mate = -1; p.help = p.until = 0; room.objDirty = true; continue; }
+    o.cold = (o.cold || 0) + dt * 1000; if (o.body) room._carry(o, o.body); if (o.cold >= P.time * 1000) { const by = room.members.get(p.by); p.who = p.mate = -1; p.help = p.until = 0; room.objDirty = true; room._slay(by?.role === 'monster' ? by : room.monster, o, 'ice', 0); continue; }
+    const q = R.find((k) => k !== o && handsOn(k, p.grip, P.reach)); if (q) { if (!p.help) room.emit({ e: 'pod', st: 'help', slot: o.slot, by: q.slot, pod: p.slot }); p.last = now; p.mate = q.slot; p.help = Math.min(1, p.help + dt / P.free); room.objDirty = true; if (p.help >= 1) thaw(room, o, q); } else if (p.help && now - p.last > F.slip * 1000) { p.help = 0; p.mate = -1; room.objDirty = true; }
+  }
+}
+/** Somebody trying this out alone as a runner finds a dummy in a pod, to get it out of there; and some while later it is in one again. */
+export function practise(room, now) { const me = room.all.find((m) => m.body && m.role === 'runner'); if (!me || !room.obj?.pods) return; for (const d of room.dummies.m.values()) if (d.alive && !d.held && d.body && now > (d.outUntil || 0)) { const l = room.obj.pods.filter((p) => p.who < 0).sort((a, b) => dist(a, me.body.head.p) - dist(b, me.body.head.p)), p = d.safe ? l[randomInt(Math.min(4, l.length))] : l[0]; if (p) freeze(room, null, d, p); } else if (d.held) d.outUntil = now + 30000; }

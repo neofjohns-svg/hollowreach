@@ -1,6 +1,6 @@
 {
   "name": "hush",
-  "version": "1.45.0",
+  "version": "1.46.0",
   "description": "Multiplayer WebXR horror game built around arm locomotion",
   "type": "module",
   "private": true,
