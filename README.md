@@ -6,10 +6,11 @@ It used to be called Hollowreach. The repository, the address of the running gam
 
 2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. It has three and a half minutes to kill everybody. Relight the relays, bring ember cells to a gate and get out when it opens, or simply outlive it. Once a minute, everybody shows through the walls for a few seconds. Whoever is out goes to the lobby and watches the rest on a screen, through the eyes of the Hush and of a survivor.
 
-That is *Hunt*. There are two other games to vote for in the lobby, on any map, by day or in horror mode:
+That is *Hunt*. There are three other games to vote for in the lobby, on any map, by day or in horror mode:
 
 - **Infection.** It starts with one monster. Whoever is killed comes back a moment later as another one, in the monster skin they have chosen and with its power, and hunts the rest. That goes on until nobody is left, or until time runs out and whoever is still alive has won. There are no relays or gates. If the only monster leaves, somebody else takes its place. Best with four or more.
 - **Shapeshifter.** The monster starts among you and looks like one of you: like itself, or, with X, like anybody else. With A it shows its true shape, for eighteen seconds at most, and only then can it grab. It cannot light relays. Best with three or more.
+- **Flee the Monkey.** Computers stand about the map, one more than there are survivors and one to spare. Hack enough of them, and two exits at opposite ends of the map get power. Put a hand on a keyboard to hack: 64 seconds alone, 32 for two, 20 for three, and no more than three at one. What has been done stays done. Every few seconds a circle comes up with a red needle going round: pull a trigger while it is in the white. Too early, too late or walked away from, and the screen goes red, everybody hears it, the computer is stuck for three seconds and the monster sees where, through the walls. A computer that is done is green. An exit has a light over it: red while it is locked, yellow with power, green once it is open. Opening one takes twelve seconds with a hand on the panel beside it, in one go, with an alarm going; it stays open, and whoever goes through is out. A round lasts fifteen minutes, and then the monster has won. If a survivor leaves the game, one computer fewer has to be hacked. The spare one still pays when the exits have power already. Try it alone under *Explore, Flee the Monkey*.
 
 Five maps: an abandoned laboratory, underground mines, a shopping centre, a dark forest, and the Backrooms, a compact maze of corridors and doorframes made for juking. Each can also be voted for in *horror mode*: thick fog and long blackouts that blind the runners but not the Hush, which sees half as far as by day, footsteps and other noises with nobody making them, someone standing in the dark while the power is out (each player sees that about once a game, and in one game out of three never), and a Hush that makes no sound while it moves slowly. Runners carry a weak flashlight.
 
@@ -79,6 +80,7 @@ npm run bot -- ABCDE 3 wss://localhost:8443/ws
 | `server/choir.js` | Choir: who leaves images while it screams, where there is room for it to come up |
 | `client/choir.js` | The same on the headsets: the images, pointing at one, the place it comes up |
 | `client/scream.js` | The scream and its two companions, rendered from nine throats by the browser's audio engine |
+| `server/flee.js`, `shared/flee.js`, `client/flee.js` | Flee the Monkey: who hacks what and whether they were in time; where computers and exits are; how all of it looks |
 | `client/flesh.js` | Latchjaw's tongue, and what holds a skin on while it is torn off |
 | `scripts/moor.js` | Finds whatever hangs in the air in a map, and fastens it |
 | `server/gaze.js` | Where the mimic looks, and how its head gets there; learned from whoever it copies |

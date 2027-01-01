@@ -17,6 +17,10 @@ export const RULES = {
   scream: { duration: 7.5, cooldown: 60, slow: 0.95, over: 0.33, fast: 6, push: 1.2, start: 0.45, gap: 0.5, every: 0.15, stay: 1.5, fade: 1.2, most: 30 },
   // coming up out of one: how long everybody is warned (s), how far to the side of where they point it may be at most (radians), how far from the image there may be room (m), and how long after it has faded the word may still come (s): the one that is pointed at stays that long
   encore: { warn: 1.5, aim: 1.1, room: 2.2, late: 1.8 },
+  // Flee the Monkey. A round (s) and the head start; how long a computer takes one, two and three people together (s), and how many can be at one; how many more there are than have to be hacked; how near the middle of the keyboard a hand has to be (m), and where that is: how far in front, how high; how long a hand may slip off (s);
+  // the circle: once round (s), how much of it is white, where the white may begin, when the first comes and how long between two (s of hacking), how long it is there before the needle starts (s), and how much later than the white an answer may still arrive (ms); how long a computer is stuck after a mistake, and how long the monster sees where it was (s)
+  // the exits: how long it takes to open one (s), how near the panel a hand has to be and how high that is (m)
+  flee: { time: 900, start: 15, one: [0, 64, 32, 20], most: 3, spare: 1, reach: 0.36, keys: [0.37, 0.58], slip: 0.45, check: { spin: 1.7, white: 0.15, from: [0.38, 0.8], first: [3, 6], every: [5, 10], ready: 0.6, late: 450 }, jam: 3, shown: 6, door: 12, padReach: 0.34, padUp: 0.95 },
   // infection: how far from everybody alive a new monster comes up (m)
   rise: { clear: 12 },
   // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise
@@ -33,7 +37,9 @@ export const ROLES = {
   shifter: { size: 1, boost: 1 }, // the monster, in disguise
 };
 /** The ways to play. Any of them on any map, by day or in horror mode. */
-export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' } };
+export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' }, flee: { name: 'Flee the Monkey' } };
+/** How long a round of it is, and how long everybody has before the monster may start (s). */
+export const roundTime = (game) => (game === 'flee' ? RULES.flee.time : RULES.roundTime); export const headStart = (game) => (game === 'flee' ? RULES.flee.start : RULES.headStart);
 /** Has somebody got this? P: what a player knows of themselves. test: they have used the code, and own everything for now, or nothing. */
 export const has = (P, kind, id) => { const it = Object.hasOwn(SHOP, kind) && Object.hasOwn(SHOP[kind], id) && SHOP[kind][id]; if (!it) return false; if (P.test === 'all') return true; const free = kind === 'hush' ? it.level <= 1 : it.price === 0; return free || (P.test !== 'none' && (kind === 'hush' ? P.hush.level >= it.level : P.owned.includes(`${kind}:${id}`))); };
 /** What a monster can do depends on which one it is: the first with A, the second, if there is one, with B. */
@@ -104,7 +110,7 @@ export const DEFAULT_LOADOUT = { hat: 'none', body: 'coal', flame: 'ember', hush
 
 // ---- daily challenges: three a day, the same for everybody.
 export const CHALLENGES = [
-  { id: 'rounds', text: 'Finish 3 rounds', key: 'rounds', goal: 3, coins: 80, xp: 120 }, { id: 'relays', text: 'Relight 4 relays', key: 'relays', goal: 4, coins: 100, xp: 150 },
+  { id: 'rounds', text: 'Finish 3 rounds', key: 'rounds', goal: 3, coins: 80, xp: 120 }, { id: 'relays', text: 'Relight 4 relays, or hack 4 computers', key: 'relays', goal: 4, coins: 100, xp: 150 },
   { id: 'cells', text: 'Deliver 2 ember cells', key: 'cells', goal: 2, coins: 100, xp: 150 }, { id: 'escape', text: 'Escape twice', key: 'escapes', goal: 2, coins: 150, xp: 200 },
   { id: 'tags', text: 'Kill 3 as the Hush', key: 'tags', goal: 3, coins: 120, xp: 180 }, { id: 'survive', text: 'Survive 8 minutes in total', key: 'survival', goal: 480, coins: 110, xp: 160 },
   { id: 'distance', text: 'Travel 1500 metres', key: 'distance', goal: 1500, coins: 90, xp: 130 },

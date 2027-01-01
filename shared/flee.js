@@ -1,0 +1,24 @@
+// Flee the Monkey: where the computers stand and which two exits count. Nothing here changes during a round; what does is on the server (server/flee.js).
+import { RULES } from './rules.js'; import { MASK_RUNNER } from './collision.js';
+const F = RULES.flee;
+/** How many have to be hacked: one more than there are survivors, as long as one is left over. spots: how many could stand on this map. */
+export const pcsNeeded = (runners, spots) => Math.max(1, Math.min(runners + 1, spots - F.spare));
+/** Which way a computer at r faces: to where there is most room, for three people side by side. w: the static world. { yaw, room 0..1 } */
+export function facing(w, r) { let b = { yaw: 0, room: -1 }; for (let k = 0; k < 24; k++) { const a = k * 0.2618, f = { x: -Math.sin(a), z: -Math.cos(a) }, s = { x: Math.cos(a), z: -Math.sin(a) }; let c = 1; for (const o of [0, 0.55, -0.55]) { const h = w.sphereCast({ x: r.x + f.x * 0.35 + s.x * o * 0.6, y: r.y - 0.38, z: r.z + f.z * 0.35 + s.z * o * 0.6 }, 0.22, { x: f.x * 1.5 + s.x * o * 0.5, y: 0, z: f.z * 1.5 + s.z * o * 0.5 }, MASK_RUNNER); c = Math.min(c, h ? h.t : 1); } { const o = { x: r.x + f.x * 0.95, y: r.y - 0.23, z: r.z + f.z * 0.95 }; if (w.distance(o, 1, MASK_RUNNER) < 0.2 || w.sphereCast(o, 0.05, { x: -f.x * 0.53, y: -0.1, z: -f.z * 0.53 }, MASK_RUNNER)) c = 0; } /* and from where one stands a hand can get to the keys */ for (const [k, o] of [[0.95, 0], [0.85, -0.5], [0.85, 0.5]]) if (c > 0 && !w.sphereCast({ x: r.x + f.x * k + s.x * o, y: r.y - 0.38, z: r.z + f.z * k + s.z * o }, 0.1, { x: 0, y: -0.8, z: 0 }, MASK_RUNNER)) c = o ? Math.min(c, 0.62) : 0; /* with a floor to stand on, not over the edge of something */ if (c > b.room + 0.001) b = { yaw: +a.toFixed(4), room: c }; } return b; }
+/** Every place on a map where a computer can stand: on the floor, facing the room. */
+export const desks = (map, w) => map.relays.map((r, i) => ({ i, x: r.x, y: r.y - 0.98, z: r.z, ...facing(w, r) })).filter((d) => d.room > 0.6);
+/** n of them, spread out: each as far as can be from those there are already. rnd(k): a whole number below k. */
+export function spread(l, n, rnd) { const left = [...l], out = [left.splice(rnd(left.length), 1)[0]]; while (out.length < n && left.length) { const far = left.map((p) => Math.min(...out.map((q) => Math.hypot(p.x - q.x, (p.y - q.y) * 2, p.z - q.z)))), top = Math.max(...far), good = far.map((d, i) => [d, i]).filter(([d]) => d > top * 0.8); out.push(left.splice(good[rnd(good.length)][1], 1)[0]); } return out; }
+/** Can a hand get there from in front of the door? */
+export const seen = (w, e, way, p) => { const x = e.axis === 'x', c = { x: e.x + (x ? 0 : way * 1.6), y: e.y - 0.2, z: e.z + (x ? way * 1.6 : 0) }, q = { x: p.x + (x ? 0 : way * 0.16), y: p.y, z: p.z + (x ? way * 0.16 : 0) }; return w.distance(q, 1) > 0.1 && !w.sphereCast(c, 0.05, { x: q.x - c.x, y: q.y - c.y, z: q.z - c.z }); };
+/** The two exits farthest from each other, and for each which side one comes from (way: 1 or -1, along x or z) and where its two panels are. */
+export function exitsOf(map, w) {
+  const E = map.exits; let best = [0, 0, 1]; for (let i = 0; i < E.length; i++) for (let j = i + 1; j < E.length; j++) { const d = Math.hypot(E[i].x - E[j].x, E[i].z - E[j].z); if (d > best[0]) best = [d, i, j]; }
+  return best.slice(1).map((i) => { const e = E[i], x = e.axis === 'x', free = (s) => { const h = w.sphereCast({ x: e.x + (x ? 0 : s * 0.5), y: e.y, z: e.z + (x ? s * 0.5 : 0) }, 0.25, { x: x ? 0 : s * 12, y: 0, z: x ? s * 12 : 0 }); return h ? h.t : 1; }, way = free(1) >= free(-1) ? 1 : -1; return { i, x: e.x, y: e.y - 1, z: e.z, axis: e.axis, way, pads: [-1, 1].map((s) => ({ x: e.x + (x ? s * 1.5 : way * 0.24), y: e.y - 1 + F.padUp, z: e.z + (x ? way * 0.24 : s * 1.5) })).filter((p) => seen(w, e, way, p)) }; });
+}
+/** The middle of a computer's keyboard. */
+export const keysOf = (d) => ({ x: d.x - Math.sin(d.yaw) * F.keys[0], y: d.y + F.keys[1], z: d.z - Math.cos(d.yaw) * F.keys[0] });
+/** How much of the circle the needle has been round, 0..1 and on. now: server time. */
+export const needle = (c, now) => (now - c.at) / 1000 / F.check.spin;
+/** Is that in the white? */
+export const inWhite = (c, u) => u >= c.from - 0.008 && u <= c.from + F.check.white + 0.008;
