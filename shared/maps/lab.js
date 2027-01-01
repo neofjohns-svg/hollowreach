@@ -1,6 +1,6 @@
 // Abandoned Laboratory: three storeys around a containment atrium, with an outer ring of specialist rooms.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/lab.js';
-export default () => {
+export default (more) => {
   const b = new MapBuilder('lab', { fog: [0.018, 0.026, 0.03], far: 42, ambient: [0.05, 0.062, 0.07], amb: 'hum', horror: { far: [14, 8], beast: 15, fog: [0.036, 0.047, 0.044], step: 'boot' } });
   const r = b.r, COLD = [0.7, 0.92, 1], SICK = [0.6, 1, 0.55], WARM = [1, 0.7, 0.4], RED = [1, 0.18, 0.12];
   b.mats('concrete', 'plaster', 'metal');
@@ -189,5 +189,5 @@ export default () => {
   b.relay(33, 0, -17).relay(35, 0, 7).relay(-20, 0, 33).relay(-35, 0, 3).relay(-20, 0, -34).relay(3, -5, 8).relay(35, -5, 34).relay(9, 5, 26).relay(-29, 5, 10).relay(8.7, 0, 29).relay(-43, 0, -34).relay(-52.8, 0, 9.6).relay(-42, 0, 28).relay(52.6, 0, -17.2).relay(42, 0, 7.6).relay(54, 0, 15.5).relay(0, 0, 51.5).relay(-37.4, 5, 8).relay(48.8, 5, 4).relay(20.6, -5, -14.2);
   b.cell(23, 0, -33).cell(-36, 0, 22).cell(-6, 5, -28).cell(29, 5, -8).cell(-32, -5, 20).cell(26.7, -5, 4).cell(35, 5, 15).cell(-36, 0, -18).cell(0, 0, -48.8).cell(-50, 0, -20).cell(-43, 0, 18.6).cell(53, 0, -33).cell(41.6, 5, 34.6).cell(12.4, 0, 47.4).cell(-46, 5, -7).cell(-43, -5, 20.6).cell(13.7, -5, -15);
   b.exit(-23, 0, -15.2).exit(8, 0, 22.5).exit(35.8, 0, -2, 'z').exit(-8, 0, 47.2, 'z');
-  dress(b); return b.build();
+  dress(b); more?.(b); return b.build();
 };

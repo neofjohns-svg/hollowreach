@@ -1,9 +1,9 @@
 // Offline bake: map definition -> compact vertex buffers with baked lights, shadows and AO.
 // Doing this at build time means the headset does no lighting work beyond a texture fetch.
-import { getMap, staticWorld } from '../shared/maps/index.js'; import { MATS, TINT_ID } from '../shared/mapkit.js'; import { BOX, CYL, SPHERE, CollisionWorld } from '../shared/collision.js'; import { moor } from './moor.js';
-export function bakeMap(id, { cellGrid = id === 'mall' ? 1.35 : 1.1 } = {}) {
-  const tall = id === 'mines' || id === 'lab', CHUNK = tall ? 21 : 14; // fewer, larger chunks where floors stack up
-  const map = getMap(id); map.decorate(); if (id === 'mines') moor(map); const world = staticWorld(id), quads = [], G = map.grid, wasteful = { dropped: 0 };
+import { baseOf, getMap, staticWorld } from '../shared/maps/index.js'; import { MATS, TINT_ID } from '../shared/mapkit.js'; import { BOX, CYL, SPHERE, CollisionWorld } from '../shared/collision.js'; import { moor } from './moor.js';
+export function bakeMap(id, { cellGrid = baseOf(id) === 'mall' ? 1.35 : 1.1 } = {}) {
+  const base = baseOf(id), tall = base === 'mines' || base === 'lab', CHUNK = tall ? 21 : 14; // fewer, larger chunks where floors stack up
+  const map = getMap(id); map.decorate(); if (base === 'mines') moor(map); const world = staticWorld(id), quads = [], G = map.grid, wasteful = { dropped: 0 };
   const occl = new CollisionWorld(map.prims.filter((p) => !p.noShadow && p.mask === 3).map((p) => ({ ...p })), map.bounds);
   // --- faces of the carved grid, merged per plane & material, split to `cellGrid`-sized quads
   const { X, Y, Z, nx, ny, nz, cell, idx } = G, N = [nx, ny, nz], C = [X, Y, Z], at = (a) => (a[0] < 0 || a[1] < 0 || a[2] < 0 || a[0] >= nx || a[1] >= ny || a[2] >= nz ? 0 : cell[idx(a[0], a[1], a[2])]);
@@ -77,7 +77,7 @@ export function bakeMap(id, { cellGrid = id === 'mall' ? 1.35 : 1.1 } = {}) {
   // --- chunk and pack: 24 bytes a vertex
   // Small loose things go in their own chunks (small ones, so they cull tightly), which the client stops drawing a short way off.
   const NEAR = 14, clutter = (p) => p && p.collide === false && p.noShadow && !p.em && 2 * (p.t === BOX ? Math.max(p.hx, p.hy, p.hz) : Math.max(p.r, p.hy || Math.abs(p.h || 0) / 2)) < 1.5;
-  const chunks = new Map(); for (const q of kept) { const near = q.prop && clutter(q.prim), c = [0, 2].map((k) => Math.floor((q.p[0][k] + q.p[2][k]) / 2 / (near ? NEAR : CHUNK))), k = (near ? 'n' : '') + c.join() + ',' + (near ? Math.floor((q.p[0][1] + 0.6) / 5) : tall ? Math.floor((q.p[0][1] + 0.6) / (id === 'lab' ? 5.5 : 9)) : 0); (chunks.get(k) || chunks.set(k, []).get(k)).push(q); }
+  const chunks = new Map(); for (const q of kept) { const near = q.prop && clutter(q.prim), c = [0, 2].map((k) => Math.floor((q.p[0][k] + q.p[2][k]) / 2 / (near ? NEAR : CHUNK))), k = (near ? 'n' : '') + c.join() + ',' + (near ? Math.floor((q.p[0][1] + 0.6) / 5) : tall ? Math.floor((q.p[0][1] + 0.6) / (base === 'lab' ? 5.5 : 9)) : 0); (chunks.get(k) || chunks.set(k, []).get(k)).push(q); }
   const nv = kept.length * 4, pos = new Int16Array(nv * 4), uv = new Int16Array(nv * 2), nrm = new Int8Array(nv * 4), lit = new Uint8Array(nv * 4), fl = new Uint8Array(nv * 4), index = new Uint32Array(kept.length * 6); let v = 0, ix = 0; const heads = [], enc = (x) => Math.min(255, Math.round(Math.sqrt(Math.max(0, x) / 2) * 255));
   for (const [key, qs] of chunks) {
     const h = { v: v, i: ix, ...(key[0] === 'n' ? { near: 1 } : {}) };

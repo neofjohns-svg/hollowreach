@@ -1,13 +1,13 @@
-// Flee the Monkey. Somewhere on the map stand computers, one more than there are survivors and one to spare. Hack enough of them and two exits, at opposite ends, can be opened; whoever goes through one is out.
+// Flee the Monkey. Six computers stand about the map, as far apart as they can be. Hack any five and two exits, at opposite ends, can be opened; whoever goes through one is out. One to spare, so that sitting beside a computer stops nobody.
 // Who is hacking, how far it has got and whether somebody was in time is decided here. The headset says when its owner pressed; whether that can be true, and whether it was in the white, is checked.
-import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { desks, exitsOf, inWhite, keysOf, needle, pcsNeeded, spread } from '../shared/flee.js';
+import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { desks, exitsOf, inWhite, keysOf, needle, spread } from '../shared/flee.js';
 const F = RULES.flee, C = F.check, between = ([a, b]) => a + ((b - a) * randomInt(10000)) / 10000;
 const places = new Map(), placesOf = (room) => { let p = places.get(room.mapId); if (!p) { const w = staticWorld(room.mapId); places.set(room.mapId, (p = { desks: desks(room.map, w), exits: exitsOf(room.map, w) })); } return p; };
 
 /** Put them up. Gives what the room keeps as its objective. */
-export function setUp(room, runners) {
-  const P = placesOf(room), need = pcsNeeded(runners, P.desks.length); for (const m of room.all) m.hack = null;
-  return { relays: [], cells: [], gates: [], open: -1, need, done: 0, on: false, pcs: spread(P.desks, need + F.spare, (k) => randomInt(k)).map((d) => ({ i: d.i, x: d.x, y: d.y, z: d.z, yaw: d.yaw, keys: keysOf(d), p: 0, n: 0, err: 0, by: new Map() })), doors: P.exits.map((e) => ({ ...e, p: 0, open: false, last: -1e9, by: -1 })) };
+export function setUp(room) {
+  const P = placesOf(room); for (const m of room.all) m.hack = null;
+  return { relays: [], cells: [], gates: [], open: -1, need: F.need, done: 0, on: false, pcs: spread(P.desks, F.pcs, (k) => randomInt(k)).map((d) => ({ i: d.i, x: d.x, y: d.y, z: d.z, yaw: d.yaw, keys: keysOf(d), p: 0, n: 0, err: 0, by: new Map() })), doors: P.exits.map((e) => ({ ...e, p: 0, open: false, last: -1e9, by: -1 })) };
 }
 /** All of it, for somebody who has just come in. */
 export const layout = (O) => ({ t: 'obj', relays: [], cells: [], open: -1, need: O.need, done: O.done, on: O.on, pcs: O.pcs.map(({ i, x, y, z, yaw, p, n, err }) => ({ i, x, y, z, yaw, p: +p.toFixed(3), n, err })), doors: O.doors.map(({ i, x, y, z, axis, way, pads, p, open }) => ({ i, x, y, z, axis, way, pads, p: +p.toFixed(3), open })) });
@@ -51,5 +51,3 @@ function leave(room, m, now) { if (m.hack?.check && now > m.hack.check.at - C.re
 export function press(room, m, d) {
   const K = m.hack, c = K?.check; if (!c || d.id !== c.id || typeof d.u !== 'number') return; const now = room.now, mine = needle(c, now); if (d.u < 0) return; /* it has not started yet */ if (inWhite(c, d.u) && Math.abs(mine - d.u) * C.spin * 1000 < C.late) { K.check = null; room.send(m, { t: 'check', id: c.id, st: 'hit' }); } else miss(room, m, now);
 }
-/** Somebody has left the game for good: then one computer fewer has to do. */
-export function fewer(room, m) { const O = room.obj; if (!O?.pcs || O.on) return; m.hack = null; if (O.need > Math.max(1, O.done)) { O.need--; room.objDirty = true; room.emit({ e: 'fewer', need: O.need, done: O.done }); } power(room); }

@@ -1,7 +1,7 @@
 // Horror mode: power cuts, noises with no cause, and, while the power is out, someone standing at the edge of what you can see.
 // None of it touches the game: nothing here can hurt, block or mislead about where the Hush is. Horror set to Mild turns it all off; Flickering lights set to Off keeps the power on.
 // The one exception is the fog, which closes in on every runner during a power cut, whatever their settings: it is slow, and it keeps those whose lights stay on from seeing further than the rest.
-import { settings } from './settings.js'; import { MASK_RUNNER } from '../shared/collision.js'; import { STRIDE } from './shade.js';
+import { settings } from './settings.js'; import { MASK_RUNNER } from '../shared/collision.js'; import { baseOf } from '../shared/maps/index.js'; import { STRIDE } from './shade.js';
 const frac = (x) => x - Math.floor(x), hash = (k) => frac(Math.sin(k * 91.7 + 3.1) * 43758.5453), EVERY = 25, clamp = (v) => Math.max(0, Math.min(1, v));
 /** How much noise the Hush makes, 0.06..1. In horror mode it can creep: slow is nearly silent, running gives it away. */
 export const loudness = (was, v, dt, creeps) => { const want = creeps ? Math.max(0.06, clamp((Math.hypot(v.x, v.y, v.z) - 1.8) / 3)) : 1; return creeps && was !== undefined ? was + (want - was) * Math.min(1, dt * (want > was ? 6 : 2)) : want; };
@@ -73,7 +73,7 @@ export class Eerie {
   touch(eye, fwd) { this.idle = 0; const C = this.copy; if (!C) return; C.quiet = 0; if (C.t < 0.16) return; C.t = 0; C.n++; C.d = Math.max(2.3, C.d - 0.3); this.queue.push({ t: 0.17, name: C.step, pos: spot(eye, fwd, C.d, Math.PI + (C.n % 2 ? 0.12 : -0.12), -0.5), o: { vol: 0.95, ref: 2.4, rate: R(0.82, 0.95) } }); }
   /** Noises with nobody making them. Footsteps behind you come most often; nothing is heard twice running, and it all goes quiet when the Hush itself is near. */
   hear(dt, eye, fwd, threat, h) {
-    const S = this.app.sound, id = this.app.map.id, step = this.app.map.meta.horror.step || 'footfall'; if (this.steps) { const q = this.steps; if ((q.t -= dt) <= 0) { q.t = 0.5 + Math.random() * 0.08; q.d -= 1.1; S.play(step, { x: eye.x - fwd.x * q.d, y: eye.y - 0.4, z: eye.z - fwd.z * q.d }, { vol: 0.9, ref: 2.5, rate: 0.85 + Math.random() * 0.15, hrtf: true }); if (q.d < 2.6 || threat > 0.4) this.steps = null; } }
+    const S = this.app.sound, id = baseOf(this.app.map.id), step = this.app.map.meta.horror.step || 'footfall'; if (this.steps) { const q = this.steps; if ((q.t -= dt) <= 0) { q.t = 0.5 + Math.random() * 0.08; q.d -= 1.1; S.play(step, { x: eye.x - fwd.x * q.d, y: eye.y - 0.4, z: eye.z - fwd.z * q.d }, { vol: 0.9, ref: 2.5, rate: 0.85 + Math.random() * 0.15, hrtf: true }); if (q.d < 2.6 || threat > 0.4) this.steps = null; } }
     this.idle += dt; if (this.copy) { const C = this.copy; C.t += dt; C.quiet += dt; C.left -= dt; if (C.n > 1 && C.quiet > 0.7) { // you stopped. It takes two more
       for (const [t, d] of [[0, 0.5], [0.62, 1]]) this.queue.push({ t, name: step, pos: spot(eye, fwd, Math.max(1.6, C.d - d), Math.PI, -0.5), o: { vol: 1, ref: 2.4, rate: 0.8 } }); this.copy = null; } else if (C.left < 0 || threat > 0.4) this.copy = null; }
     if (threat > 0.4) this.queue.length = 0; for (const q of this.queue) if ((q.t -= dt) <= 0) S.play(q.name, q.pos, { hrtf: true, ...q.o }); if (this.queue.length) this.queue = this.queue.filter((q) => q.t > 0);

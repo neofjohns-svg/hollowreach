@@ -1,5 +1,5 @@
 // The ways through a map, worked out once, when the game is built: waypoints a couple of metres apart, and how to get from each to the next on hands or up a wall. Finding a route over them costs next to nothing, however small the server.
-import fs from 'node:fs'; import path from 'node:path'; import { Nav } from '../shared/nav.js'; import { staticWorld, getMap } from '../shared/maps/index.js'; import { dist } from '../shared/math.js';
+import fs from 'node:fs'; import path from 'node:path'; import { Nav } from '../shared/nav.js'; import { staticWorld, getMap, MAP_IDS } from '../shared/maps/index.js'; import { dist } from '../shared/math.js';
 const GRID = { radius: 0.2, reach: 1.5 }, GAP = 1.8, HIGH = 2.4, FAR = 6.5, MOST = 9, HOLD = 0.62, CLIMB = 2.3, JUMP = 5, FLOAT = 16; // within this of something solid a hand can hold on to it; what a step costs up or along a wall, across a gap, and straight up through nothing
 /** The fourteen steps from one voxel to the next: along, across, corner to corner, up and down. */
 const STEPS = [[1, 0, 0, 0.5], [-1, 0, 0, 0.5], [0, 0, 1, 0.5], [0, 0, -1, 0.5], [1, 0, 1, 0.7071], [1, 0, -1, 0.7071], [-1, 0, 1, 0.7071], [-1, 0, -1, 0.7071], [0, 1, 0, 0.7], [0, -1, 0, 0.7]], BACK = STEPS.map(([x, y, z]) => STEPS.findIndex((s) => s[0] === -x && s[1] === -y && s[2] === -z));
@@ -40,6 +40,6 @@ export class Ways {
 
 let from = null; const known = new Map(), file = (dir, id) => path.join(dir, `ways-${id}.bin`);
 /** Where the build left them. Read in ahead of time, one map after another. */
-export function waysIn(dir) { from = dir; let k = 0; for (const id of ['lab', 'mines', 'mall', 'forest', 'backrooms']) { if (fs.existsSync(file(dir, id))) setTimeout(() => waysOf(id), 1500 + 900 * k++).unref(); } } // only read, never worked out: that would hold everybody up
+export function waysIn(dir) { from = dir; let k = 0; for (const id of MAP_IDS) { if (fs.existsSync(file(dir, id))) setTimeout(() => waysOf(id), 1500 + 900 * k++).unref(); } } // only read, never worked out: that would hold everybody up
 /** The ways through a map. Without a build to read them from, they are worked out on the spot, which takes seconds. */
 export function waysOf(id) { let W = known.get(id); if (!W) { let b = null; try { if (from) b = fs.readFileSync(file(from, id)); } catch { /* not built */ } known.set(id, (W = new Ways(id, b || survey(id)))); } return W; }

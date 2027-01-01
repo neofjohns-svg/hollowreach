@@ -1,6 +1,6 @@
 // Dark Forest: trees to climb, a treetop walkway network, cabins and passages underneath.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/forest.js';
-export default () => {
+export default (more) => {
   const b = new MapBuilder('forest', { fog: [0.035, 0.05, 0.062], far: 40, ambient: [0.06, 0.075, 0.09], amb: 'wind', horror: { far: [15, 8.5], beast: 15.5, fog: [0.046, 0.057, 0.067], step: 'leaves', power: ['gust', 'gust'], runner: true }, sun: { dir: [0.42, 0.8, -0.3], color: [0.3, 0.42, 0.62], power: 0.55 }, sky: true });
   const r = b.r, FIRE = [1, 0.55, 0.22], BLUE = [0.35, 0.75, 1], COLD = [0.6, 0.8, 1];
   b.mats('grass', 'rock', 'none');
@@ -58,13 +58,14 @@ export default () => {
   for (let i = 0; i < 4000 && spots.length < 50; i++) { const x = r() * 76 - 38, z = r() * 76 - 38; if (taken.some((q) => Math.hypot(q[0] - x, q[1] - z) < q[2])) continue; taken.push([x, z, 5.4]); spots.push([x, z]); }
   const crown = (x, y, z, R, h) => { b.prop({ t: 3, x, y, z, r: R, h, mat: 'leaves', collide: false, noShadow: true, seg: 7 }); };
   const trees = spots.map(([x, z]) => ({ x, z, R: 0.42 + r() * 0.28, h: 11.5 + r() * 3.5, dirs: [] }));
+  let inside = (x, z) => Math.abs(x) <= 38.5 && Math.abs(z) <= 38.5;
   const limb = (t, a, y, L) => { // two stout segments: rises from the trunk, then levels out into a runway
     const at = (d, up) => [t.x + Math.cos(a) * d, y + up, t.z + Math.sin(a) * d], k = L * 0.45;
-    for (let d = 1; d <= L; d += 0.5) { const q = at(d, 0); if (Math.abs(q[0]) > 38.5 || Math.abs(q[2]) > 38.5 || (y < 4.6 && cabins.some((c) => Math.hypot(c[0] - q[0], c[1] - q[2]) < c[2] - 0.6))) return false; }
+    for (let d = 1; d <= L; d += 0.5) { const q = at(d, 0); if (!inside(q[0], q[2]) || (y < 4.6 && cabins.some((c) => Math.hypot(c[0] - q[0], c[1] - q[2]) < c[2] - 0.6))) return false; }
     b.beam(at(t.R * 0.4, -0.35), at(k, 0.25), 0.32, 'bark', { seg: 7 }); b.beam(at(k - 0.12, 0.25), at(L, 0.45), 0.27, 'bark', { seg: 6, noShadow: true }); t.dirs.push(a); limbs.push({ a, at: (f) => at(k + (L - k) * f, 0.05 + 0.2 * f) }); return true;
   };
   const GAP = 0.6, links = []; // open air left between two facing limbs
-  trees.forEach((t, i) => {
+  const grow = (trees, hubs, hy) => trees.forEach((t, i) => {
     b.cyl(t.x, -0.3, t.z, t.R, t.h, 'bark', { seg: 9 });
     const near = trees.map((o, j) => ({ o, j, d: Math.hypot(o.x - t.x, o.z - t.z) })).filter((q) => q.j !== i && q.d < 13).sort((p, q) => p.d - q.d).slice(0, 4);
     for (const { o, j, d } of near) { const id = Math.min(i, j) + '-' + Math.max(i, j); if (links.includes(id)) continue; const tier = links.length % 3, y = (cabins.some((c) => Math.hypot(c[0] - (t.x + o.x) / 2, c[1] - (t.z + o.z) / 2) < 8) ? [4.8, 5.6, 6.6] : [2.3, 4.3, 6.3])[tier] + r() * 0.4, L = (d - GAP) / 2, a = Math.atan2(o.z - t.z, o.x - t.x); links.push(id); limb(t, a, y, L); limb(o, a + Math.PI, y + (r() - 0.5) * 0.5, L); }
@@ -73,7 +74,7 @@ export default () => {
     // and fill any bare side, low enough to jump onto from the ground
     for (let k = 0; k < 2; k++) { const a = i * 2.4 + k * 2.6, clear = t.dirs.every((q) => Math.cos(q - a) < 0.75); if (clear) limb(t, a, 1.7 + k * 1.9, 2.6 + r() * 0.9); }
     crown(t.x, t.h - 3.2, t.z, 3.1, 3.2); if (i % 2) crown(t.x, t.h - 1.5, t.z, 2.1, 2.8);
-  });
+  }); grow(trees, hubs, hy);
   hubs.forEach(([x, z]) => crown(x, 11.5, z, 3.4, 4)); crown(0.6, 13, 0.6, 5, 4);
   for (let i = 0; i < 34; i++) { const x = r() * 76 - 38, z = r() * 76 - 38, s = 0.5 + r() * 1.1; if (taken.some((q) => q[2] > 3.8 && Math.hypot(q[0] - x, q[1] - z) < q[2])) continue; b.box(x, -0.3, z, s * 1.6, s * 1.4, s * 1.4, 'rock', { rx: r() - 0.5, ry: r() * 3, rz: r() - 0.5 }); }
   for (const [x, z, a, L] of [[-9, 6, 0.5, 7], [9, -5, 2.2, 6], [-3, -14, 1.2, 8], [31, 9, 0.2, 6], [-30, 17, 1.9, 7]]) b.beam([x, 0.4, z], [x + Math.cos(a) * L, 0.7, z + Math.sin(a) * L], 0.42, 'bark', { seg: 8 }); // fallen logs
@@ -87,5 +88,5 @@ export default () => {
   b.relay(-26, 0, -21.5).relay(27.8, 0, 19).relay(-17.8, 0, 28.6).relay(27.7, 0, -25.5).relay(0.6, 10.25, 3.4).relay(-28, 5, 0.9).relay(29, 5.5, -9.7).relay(-3, -5, -3).relay(-25.4, -5, -21.3).relay(27, -5, 23).relay(-6, 5, -27.6);
   b.cell(-36, 0, -20).cell(36, 0, -34).cell(12, 6, -14.6).cell(-16, 6, 14.5).cell(33, -4, 4).cell(-34, -4.5, 1.5).cell(5, 0, 36).cell(-34, 0, 36).cell(26, 5, 26.6);
   b.exit(-33, 0, 12, 'z').exit(12, 0, -36.5).exit(36, 0, -18, 'z');
-  dress(b, { trees, limbs, hubs, hy, hills: HILLS, cabins: CABINS }); return b.build();
+  dress(b, { trees, limbs, hubs, hy, hills: HILLS, cabins: CABINS }); more?.(b, { hubs, hy, cabin, cabins, crown, limbs, bridge, grow: (l, within, h = [], y = []) => { inside = within; links.length = 0; grow(l, h, y); } }); return b.build();
 };

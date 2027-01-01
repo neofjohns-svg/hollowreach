@@ -1,6 +1,6 @@
 // Underground Mines: caverns stacked around a central shaft.
 import { MapBuilder } from '../mapkit.js'; import furnish from './detail/mines.js';
-export default () => {
+export default (more) => {
   const b = new MapBuilder('mines', { fog: [0.022, 0.018, 0.016], far: 40, ambient: [0.055, 0.048, 0.045], amb: 'drips', horror: { far: [13, 7.5], beast: 14, fog: [0.046, 0.037, 0.028], step: 'gravel' } });
   const r = b.r, OIL = [1, 0.62, 0.28], BLUE = [0.35, 0.6, 1], VIO = [0.7, 0.45, 1];
   b.mats('dirt', 'rock', 'rock');
@@ -74,5 +74,5 @@ export default () => {
   b.relay(-9, 0, -4).relay(24, -14, 30).relay(-26, -5, 28.4).relay(4, -16, -5).relay(-2, 0, 34.5).relay(33, 0, 3).relay(-37.3, 0, -15).relay(-19, -9, -14).relay(24, 0, 34).relay(12.5, -14, 24);
   b.cell(10, 0, 5).cell(-34, -5, 21).cell(30, -14, 22).cell(-31, -8.5, -20).cell(-5, -16, 5).cell(5.5, 0, -11).cell(-15, 2, 32.5).cell(37.5, -7, -6);
   b.exit(-8, 0, 8.5, 'z').exit(29, -14, 21.5, 'z').exit(-19, -5, 21, 'z');
-  furnish(b); return b.build();
+  furnish(b); more?.(b, { oil }); return b.build();
 };

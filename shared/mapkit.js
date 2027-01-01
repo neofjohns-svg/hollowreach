@@ -117,13 +117,17 @@ export class MapBuilder {
   spawn(x, y, z, yaw = 0) { this.spawns.push({ x, y: y + 0.55, z, yaw }); return this; }
   mspawn(x, y, z, yaw = 0) { this.monsterSpawns.push({ x, y: y + 1.1, z, yaw }); return this; }
   relay(x, y, z) {
-    this.cyl(x, y, z, 0.3, 0.12, 'metal'); this.cyl(x, y + 0.12, z, 0.13, 0.7, 'metal');
+    this.cyl(x, y, z, 0.3, 0.12, 'metal').goal = true; this.cyl(x, y + 0.12, z, 0.13, 0.7, 'metal').goal = true;
     this.relays.push({ x, y: y + 0.98, z }); return this;
   }
+  /** A place where a computer can stand, with nothing there yet. */
+  spot(x, y, z) { this.relays.push({ x, y: y + 0.98, z }); return this; }
+  /** For a bigger map: take away the pedestals and the ways out it has. Where the pedestals stood are places for computers now. */
+  bare() { this.props = this.props.filter((p) => !p.goal); this.exits = []; return this; }
   cell(x, y, z) { this.cells.push({ x, y: y + 0.55, z }); return this; }
   exit(x, y, z, axis = 'x') {
-    for (const s of [-1, 1]) this.box(x + (axis === 'x' ? s * 1.5 : 0), y, z + (axis === 'x' ? 0 : s * 1.5), 0.3, 2.9, 0.3, 'hazard');
-    this.box(x, y + 2.7, z, axis === 'x' ? 3.3 : 0.3, 0.3, axis === 'x' ? 0.3 : 3.3, 'hazard');
+    for (const s of [-1, 1]) this.box(x + (axis === 'x' ? s * 1.5 : 0), y, z + (axis === 'x' ? 0 : s * 1.5), 0.3, 2.9, 0.3, 'hazard').goal = true;
+    this.box(x, y + 2.7, z, axis === 'x' ? 3.3 : 0.3, 0.3, axis === 'x' ? 0.3 : 3.3, 'hazard').goal = true;
     this.exits.push({ x, y: y + 1, z, axis }); return this;
   }
 
@@ -137,7 +141,7 @@ export class MapBuilder {
       return [...s].sort((a, b) => a - b);
     });
     const [X, Y, Z] = ax, nx = X.length - 1, ny = Y.length - 1, nz = Z.length - 1;
-    const cell = new Int32Array(nx * ny * nz); // <=0 solid (0 default, -k = op k), >0 air op index+1
+    const cell = new Int16Array(nx * ny * nz); // <=0 solid (0 default, -k = op k), >0 air op index+1
     const idx = (x, y, z) => (x * ny + y) * nz + z;
     this.ops.forEach((o, k) => {
       const lo = [0, 1, 2].map((i) => lower(ax[i], o.b[i])), hi = [0, 1, 2].map((i) => lower(ax[i], o.b[i + 3]));
@@ -147,9 +151,8 @@ export class MapBuilder {
     const cellAt = (x, y, z) => { const p = [x, y, z].map((v, i) => lower(ax[i], v + 2e-6) - 1); return p[0] < 0 || p[1] < 0 || p[2] < 0 || p[0] >= nx || p[1] >= ny || p[2] >= nz ? 0 : cell[idx(...p)]; };
     this._finishVents((x, y, z) => cellAt(x, y, z) <= 0);
     // 2. merge solid cells into large boxes, keeping only those that touch air
-    const near = new Uint8Array(cell.length);
-    for (let x = 0; x < nx; x++) for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) if (cell[idx(x, y, z)] > 0)
-      for (let a = Math.max(0, x - 1); a <= Math.min(nx - 1, x + 1); a++) for (let b = Math.max(0, y - 1); b <= Math.min(ny - 1, y + 1); b++) for (let c = Math.max(0, z - 1); c <= Math.min(nz - 1, z + 1); c++) near[idx(a, b, c)] = 1;
+    let near = new Uint8Array(cell.length); for (let i = 0; i < near.length; i++) if (cell[i] > 0) near[i] = 1;
+    for (const [n, step] of [[nz, 1], [ny, nz], [nx, ny * nz]]) { const o = near; near = o.slice(); for (let i = 0; i < o.length; i++) if (o[i]) { const k = ((i / step) | 0) % n; if (k) near[i - step] = 1; if (k < n - 1) near[i + step] = 1; } } // air and all that touches it, one direction after another
     const used = new Uint8Array(cell.length), prims = [];
     // surface material of a merged solid = its own, else that of the air it borders (for sound/slip)
     const can = (i) => cell[i] <= 0 && !used[i];

@@ -37,7 +37,6 @@ export class Flee {
     if (m.e === 'error') { S.play('glitch', m.pos, { vol: 1.9, ref: big, roll: 0.7, hrtf: true }); if (mon) { this.marks.push({ p: V(m.pos), until: m.until }); if (this.marks.length > 3) this.marks.shift(); T('Somebody made a mistake. There!', 2.6, '#ff6a55'); A.buzz(0, 0.6, 120); A.buzz(1, 0.6, 120); } }
     else if (m.e === 'hacked') { if (c) S.play('hacked', { x: c.x, y: c.y + 0.9, z: c.z }, { vol: 1.3, ref: 14, hrtf: true }); const left = m.need - m.done; if (left > 0) T(`A computer is done. ${left} to go`, 3, mon ? '#ff9a86' : '#7fd6a4'); else if (m.done > m.need) T('One more computer done', 2, '#7fd6a4'); }
     else if (m.e === 'power') { S.play('power', null, { vol: 0.8 }); T(mon ? 'The exits have power. Do not let them out!' : 'The exits have power! Open one', 5, mon ? '#ff6a55' : '#ffcf3a'); }
-    else if (m.e === 'fewer') T(`Somebody left. ${Math.max(0, m.need - m.done)} computers to go`, 3, '#a89f90');
     else if (m.e === 'door' && d) { if (m.st === 'start') { this.alarmT = 0; if (me) T(`Keep your hand on it for ${F.door} seconds`, 3, '#ffcf3a'); } else if (m.st === 'stop') S.play('deny', { x: d.x, y: d.y + 1, z: d.z }, { vol: 0.8, ref: 5 }); else if (m.st === 'open') { S.play('gate', { x: d.x, y: d.y + 1, z: d.z }, { vol: 1.5, ref: 22, hrtf: true }); T(mon ? 'An exit is open!' : 'An exit is open. Run!', 4, mon ? '#ff6a55' : '#7fd6a4'); } }
   }
   /** One line for the wrist. */

@@ -254,6 +254,8 @@ const waterMat = new THREE.ShaderMaterial({ uniforms: { ...U, uWater }, transpar
   }` });
 
 const files = {};
+/** Let go of a file: should it be wanted again, the browser still has it. */
+export const forget = (id) => { delete files[id]; };
 export const prefetch = (id) => (files[id] ??= fetch(`/${id}.bin?v=${__BUILD__}`).then((r) => { if (!r.ok) throw new Error(`Could not load ${id}`); return r.arrayBuffer(); }).catch((e) => { delete files[id]; throw e; }));
 export async function loadTextures(renderer) {
   const src = new Uint8Array(await prefetch('textures')), n = TEX * TEX * LAYERS, px = new Uint8Array(n * 4); for (let i = 0; i < n; i++) { px[i * 4] = src[i * 3]; px[i * 4 + 1] = src[i * 3 + 1]; px[i * 4 + 2] = src[i * 3 + 2]; px[i * 4 + 3] = 255; } for (let i = 0, a = TEX * TEX * (LAYERS - 1), v = TEX * TEX * LAYERS * 3; i < TEX * TEX; i++) px[(a + i) * 4 + 3] = src[v + i * 3]; // the Hush's veins travel in a layer of their own

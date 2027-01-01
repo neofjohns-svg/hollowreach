@@ -1,7 +1,7 @@
 // The Backrooms: one compact maze of yellow rooms and corridors with a doorframe at every turn, and something wetter underneath.
 // Built for juking: nearly every wall has two or three doorways, no route is a dead end, and pits drop out of a chase to the level below.
 import { MapBuilder } from '../mapkit.js'; import dress from './detail/backrooms.js';
-export default () => {
+export default (more) => {
   const b = new MapBuilder('backrooms', { fog: [0.016, 0.014, 0.007], far: 33, ambient: [0.05, 0.045, 0.03], amb: 'buzz', haze: { far: 23, fog: [0.036, 0.033, 0.022] }, horror: { far: [13, 7.5], beast: 13.5, fog: [0.052, 0.048, 0.034] }, water: [0.008, 0.1, 0.125, 0.4] }), H = 3.5, L = -5, YEL = [1, 0.87, 0.5], SICK = [0.8, 1, 0.5], AMB = [1, 0.6, 0.28], RED = [1, 0.2, 0.12], POOL = [0.55, 0.95, 1], doors = [];
   // --- level 0: carve each area, then stand walls in it
   b.mats('damp', 'wallpaper', 'ceiling');
@@ -72,5 +72,5 @@ export default () => {
   b.relay(-10, 0, -22.6).relay(0.5, 0, -23.2).relay(17.2, 0, -23.2).relay(23.2, 0, -9).relay(-23.1, 0, 6.9).relay(18.8, 0, -6.9).relay(14, 0, 23.1).relay(-19, 0, 23.1).relay(12, L, -7.3).relay(-12.8, L, 1.2).relay(3.2, L, -22.2);
   b.cell(-10.2, 0, 22.8).cell(-13, 0, -7).cell(23.1, 0, -19.5).cell(-9.2, L, 6.2).cell(23.2, L, -7.2).cell(-23.2, L, -3.2).cell(23, 0, 9.2).cell(-7, 0, -11);
   b.exit(-22.8, 0, -16, 'z').exit(22.8, 0, 16.5, 'z').exit(6.5, L, 11);
-  dress(b, { doors, L }); return { ...b.build(), doorways: doors };
+  more?.(b, { wall, panel, doors, L }); dress(b, { doors, L }); return { ...b.build(), doorways: doors };
 };
