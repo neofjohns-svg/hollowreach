@@ -41,13 +41,13 @@ export const ROLES = {
   shifter: { size: 1, boost: 1 }, // the monster, in disguise
 };
 /** The ways to play. Any of them on any map, by day or in horror mode. */
-export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' }, flee: { name: 'Flee the Monkey' } };
+export const GAMES = { hunt: { name: 'Hunt' }, infection: { name: 'Infection' }, shifter: { name: 'Shapeshifter' }, flee: { name: 'Flee the Monkey', plain: true } }; // plain: no monster has any powers in it, whichever it is
 /** How long a round of it is, and how long everybody has before the monster may start (s). */
 export const roundTime = (game) => (game === 'flee' ? RULES.flee.time : RULES.roundTime); export const headStart = (game) => (game === 'flee' ? RULES.flee.start : RULES.headStart);
 /** Has somebody got this? P: what a player knows of themselves. test: they have used the code, and own everything for now, or nothing. */
 export const has = (P, kind, id) => { const it = Object.hasOwn(SHOP, kind) && Object.hasOwn(SHOP[kind], id) && SHOP[kind][id]; if (!it) return false; if (P.test === 'all') return true; const free = kind === 'hush' ? it.level <= 1 : it.price === 0; return free || (P.test !== 'none' && (kind === 'hush' ? P.hush.level >= it.level : P.owned.includes(`${kind}:${id}`))); };
 /** What a monster can do depends on which one it is: the first with A, the second, if there is one, with B. */
-export const powersOf = (look) => ({ latchjaw: ['tongue'], deadfall: ['sight'], choir: ['scream', 'encore'] }[HUSHES[look?.hush]?.body] || ['rush', 'mimic']);
+export const powersOf = (look, game) => GAMES[game]?.plain ? [] : ({ latchjaw: ['tongue'], deadfall: ['sight'], choir: ['scream', 'encore'] }[HUSHES[look?.hush]?.body] || ['rush', 'mimic']);
 /** Where the head of somebody is whom the tongue has: where it caught them, then in front of its face, off the ground and swaying. t: seconds since. */
 export const tongueHead = (head, yaw, from, t) => { const T = RULES.tongue, u = Math.max(0, Math.min(1, (t - 0.16) / T.reel)), k = u * u * (3 - 2 * u), s = Math.sin(t * 2.3) * 0.05 * k, f = { x: -Math.sin(yaw), z: -Math.cos(yaw) }, to = { x: head.x + f.x * T.near - f.z * s, y: head.y - 0.12 + Math.sin(t * 3.1) * 0.03, z: head.z + f.z * T.near + f.x * s }, up = Math.sin(Math.PI * u) * 0.3; return { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k + up, z: from.z + (to.z - from.z) * k }; };
 export const relaysNeeded = (runners) => Math.min(5, 2 + Math.ceil(runners / 2));

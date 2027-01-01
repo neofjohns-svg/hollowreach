@@ -54,7 +54,7 @@ export const masked = (m, card, to) => (!m.guise || m.role !== 'monster' ? card 
 // ---------------------------------------------------------------- what they can do
 /** The button. Which power that is depends on the body it has. */
 export function power(room, m, now) {
-  if (!room.hunting || m.role !== 'monster') return; if (room.game === 'shifter') return morph(room, m, now); const k = powersOf(m.profile.loadout)[0], A = R[k === 'rush' ? 'ability' : k]; if (now < (m.readyAt || 0)) return;
+  if (!room.hunting || m.role !== 'monster') return; if (room.game === 'shifter') return morph(room, m, now); const k = powersOf(m.profile.loadout, room.game)[0]; if (!k) return; const A = R[k === 'rush' ? 'ability' : k]; if (now < (m.readyAt || 0)) return;
   if (k === 'tongue') return lick(room, m, now); if (k === 'scream') return scream(room, m, now); m.readyAt = now + A.cooldown * 1000; if (k === 'rush') m.boostUntil = m.v.boostUntil = now + A.duration * 1000 + 250; room.emit({ e: 'ability', k, slot: m.slot, until: now + A.duration * 1000, ready: m.readyAt });
 }
 /** Out goes the tongue: straight ahead, to where it was looking just then, as far as it goes or up to the nearest wall. It looks for nobody. Whether it meets somebody on the way is seen as it flies, see fly. */

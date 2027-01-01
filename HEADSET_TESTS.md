@@ -33,6 +33,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
 - [ ] Infection: whoever is killed is back as a monster within three seconds, and knows what happened; growing to twice the size is not dizzying; the last survivors still have a chance against several monsters; smooth with many monsters in view
 - [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
+- [ ] No powers in Flee the Monkey (1.48.0): A and B do nothing for any of the four monsters, and chasing is still fun without them
 - [ ] The punch (1.47.0, Flee the Monkey): a natural swing with the trigger pulled connects, and running or reaching for somebody with a side grip never counts as one; being knocked out is a shock but makes nobody sick; seven and a half seconds on the floor feel right
 - [ ] Freeze pods (1.46.0): carrying somebody a long way with one hand is no strain, and the one carried does not get sick; being in a pod is frightening, not unpleasant; the countdown can be read; the handle is easy to hold; whoever is freed stands where they can run
 - [ ] Who is the monster (1.46.0): the lobby shows everybody their chance, it is 0% for whoever has just been it, and with three or more people everybody gets a turn
