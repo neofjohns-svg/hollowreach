@@ -1,5 +1,5 @@
 // Flee the Monkey, as one sees, hears and does it: computers with a screen, a circle with a needle for whoever is hacking, two exit doors, and for the monster a sign wherever somebody has made a mistake. What counts is decided in server/flee.js.
-import * as THREE from 'three'; import { RULES } from '../shared/rules.js'; import { inWhite, needle } from '../shared/flee.js'; import { BOX, MASK_ALL } from '../shared/collision.js'; import { eulerMat } from '../shared/math.js'; import { Pods } from './pods.js';
+import * as THREE from 'three'; import { RULES } from '../shared/rules.js'; import { inWhite, needle } from '../shared/flee.js'; import { BOX, MASK_ALL } from '../shared/collision.js'; import { eulerMat } from '../shared/math.js'; import { Pods } from './pods.js'; import { Struggle } from './struggle.js';
 const F = RULES.flee, C = F.check, FONT = '"Trebuchet MS","Segoe UI",system-ui,sans-serif', UP = new THREE.Vector3(0, 1, 0), V = (p) => new THREE.Vector3(p.x, p.y, p.z), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2;
 const BLUE = [0.1, 0.34, 1], RED = [1, 0.07, 0.04], GREEN = [0.12, 1, 0.3], YELLOW = [1, 0.68, 0.06], SCREEN = [0, 0.87, -0.187], W = 0.46, H = 0.34, DOOR = 2.7;
 const turned = (d) => new THREE.Quaternion().setFromAxisAngle(UP, d.yaw), at = (d, [x, y, z]) => new THREE.Vector3(x, y, z).applyQuaternion(turned(d)).add(V(d));
@@ -11,7 +11,7 @@ export const faceOf = (c, now) => (c.p >= 1 ? 'done' : now < c.err ? 'error' : c
 const HUE = { done: GREEN, error: RED, busy: BLUE, left: BLUE, idle: BLUE };
 
 export class Flee {
-  constructor(app) { this.app = app; this.solid = []; this.world = null; this.of = null; this.check = null; this.marks = []; this.screens = []; this.warm = 0; this.taught = 0; this.keyT = 0; this.alarmT = 0; this.told = {}; this.shut = []; this.pods = new Pods(app, Sign); }
+  constructor(app) { this.app = app; this.solid = []; this.world = null; this.of = null; this.check = null; this.marks = []; this.screens = []; this.warm = 0; this.taught = 0; this.keyT = 0; this.alarmT = 0; this.told = {}; this.shut = []; this.pods = new Pods(app, Sign); this.struggle = new Struggle(app, Sign); }
   get on() { return !!this.app.obj?.pcs; }
   get now() { return this.app.net.now(); }
   /** Made the first time there is a game of it. */
@@ -21,7 +21,7 @@ export class Flee {
     this.clear(); this.of = O; if (!O?.pcs) return; this.ready(); const w = (this.world = this.app.world(this.app.mapId)), add = (x, y, z, hx, hy, hz, yaw) => { const p = { t: BOX, x, y, z, hx, hy, hz, m: yaw ? eulerMat(0, yaw, 0) : undefined, mat: 'metal', snd: 'metal', mask: MASK_ALL, flee: true }; w.add(p); this.solid.push(p); return p; };
     this.pods.solid((p) => { w.add(p); this.solid.push(p); }); for (const d of O.pcs) { const a = at(d, [0, 0.24, -0.14]), b = at(d, [0, 0.84, 0.03]); add(a.x, a.y, a.z, 0.37, 0.24, 0.31, d.yaw); /* lower than it looks, by what a hand is thick: a palm lies on the keys, and nobody pushes themselves away by typing */ add(b.x, b.y, b.z, 0.28, 0.28, 0.2, d.yaw); d.shown = d.p; } this.shut = O.doors.map((d) => { const p = add(d.x, d.y + DOOR / 2, d.z, d.axis === 'x' ? DOOR / 2 : 0.09, DOOR / 2, d.axis === 'x' ? 0.09 : DOOR / 2); p.on = !d.open; d.k = d.open ? 1 : 0; return p; });
   }
-  clear() { this.pods.forget(); if (this.world && this.solid.length) { for (const c of this.world.cells.values()) for (let i = c.length - 1; i >= 0; i--) if (c[i].flee) c.splice(i, 1); this.world.prims = this.world.prims.filter((p) => !p.flee); } for (const d of this.of?.doors || []) delete d.k; /* whoever watches from the lobby sees them as they are */ this.solid.length = 0; this.shut = []; this.world = this.of = null; this.check = null; this.marks.length = 0; this.told = {}; this.hide(); }
+  clear() { this.pods.forget(); this.struggle.forget(); if (this.world && this.solid.length) { for (const c of this.world.cells.values()) for (let i = c.length - 1; i >= 0; i--) if (c[i].flee) c.splice(i, 1); this.world.prims = this.world.prims.filter((p) => !p.flee); } for (const d of this.of?.doors || []) delete d.k; /* whoever watches from the lobby sees them as they are */ this.solid.length = 0; this.shut = []; this.world = this.of = null; this.check = null; this.marks.length = 0; this.told = {}; this.hide(); }
   hide() { if (!this.ring) return; this.pods.hide(); for (const s of [...this.screens, ...this.pads, ...this.exits, ...this.days, ...this.signs, this.ring]) s.m.visible = false; this.needle.visible = false; }
   /** What has changed since. */
   news(m) { const O = this.app.obj; if (!O?.pcs || m.p.length !== O.pcs.length) return; O.need = m.need; O.done = m.done; O.on = m.on; O.pcs.forEach((c, i) => { c.p = m.p[i] / 1000; c.n = m.n[i]; c.err = m.err[i]; }); O.doors.forEach((d, i) => { d.p = m.d[i] / 1000; d.open = m.d[i] >= 1000; if (this.shut[i]) this.shut[i].on = !d.open; }); this.pods.news(m); }
@@ -40,7 +40,7 @@ export class Flee {
     else if (m.e === 'door' && d) { if (m.st === 'start') { this.alarmT = 0; if (me) T(`Keep your hand on it for ${F.door} seconds`, 3, '#ffcf3a'); } else if (m.st === 'stop') S.play('deny', { x: d.x, y: d.y + 1, z: d.z }, { vol: 0.8, ref: 5 }); else if (m.st === 'open') { S.play('gate', { x: d.x, y: d.y + 1, z: d.z }, { vol: 1.5, ref: 22, hrtf: true }); T(mon ? 'An exit is open!' : 'An exit is open. Run!', 4, mon ? '#ff6a55' : '#7fd6a4'); } }
   }
   /** One line for the wrist. */
-  hint() { const O = this.app.obj; if (!O?.pcs) return ''; if (this.check && !this.check.gone) return 'Trigger in the white!'; const ice = this.pods.hint(); if (ice) return ice; if (this.app.role === 'monster') return 'Grab somebody'; if (O.doors.some((d) => d.open)) return 'An exit is open. Run!'; if (O.on) return 'Hold a hand on an exit panel'; return 'Put a hand on a keyboard'; }
+  hint() { const O = this.app.obj; if (!O?.pcs) return ''; const hold = this.struggle.hint(); if (hold) return hold; if (this.check && !this.check.gone) return 'Trigger in the white!'; const ice = this.pods.hint(); if (ice) return ice; if (this.app.role === 'monster') return 'Grab somebody'; if (O.doors.some((d) => d.open)) return 'An exit is open. Run!'; if (O.on) return 'Hold a hand on an exit panel'; return 'Put a hand on a keyboard'; }
   /** The things themselves, for the headset and for the screen in the lobby alike. */
   draw(av, O) { this.pods.draw(av);
     const now = this.now; for (const c of O.pcs) { const f = faceOf(c, now), k = f === 'error' ? 0.9 + 0.5 * Math.sin(now / 70) : f === 'busy' ? 0.95 + 0.12 * Math.sin(now / 160) : f === 'done' ? 0.9 : 0.62; av.object('pc', c, c.yaw, 1, HUE[f], k); }
@@ -51,7 +51,7 @@ export class Flee {
 
   /** Every frame, for whoever is in it. */
   update(dt, self, trig) {
-    const A = this.app, O = A.away ? null : A.obj, S = A.sound, now = this.now, eye = self.head.p; if (!O?.pcs) { if (this.of) this.clear(); return; } if (this.of !== O) { if (A.loading) return; this.lay(O); } this.hide();
+    const A = this.app, O = A.away ? null : A.obj, S = A.sound, now = this.now, eye = self.head.p; if (!O?.pcs) { if (this.of) this.clear(); return; } if (this.of !== O) { if (A.loading) return; this.lay(O); } this.hide(); this.struggle.update(dt);
     if (trig && (trig[0] || trig[1]) && !A.ui.open) this.pull();
     for (const d of O.doors) { d.k = clamp((d.k ?? 0) + (d.open ? dt * 1.1 : -dt * 2)); if (this.exits) { const i = O.doors.indexOf(d), s = this.exits[i], x = d.axis === 'x', f = d.way * 0.18; s.m.visible = true; s.m.position.set(d.x + (x ? 0 : f), d.y + 2.55, d.z + (x ? f : 0)); s.m.rotation.y = x ? (d.way > 0 ? 0 : Math.PI) : d.way > 0 ? Math.PI / 2 : -Math.PI / 2; s.m.scale.set(0.95, 0.27, 1); s.m.material.color.setRGB(...this.light(d, O)).multiplyScalar(1.3); if (d.k > 0.01) { const q = this.days[i]; q.m.visible = true; q.m.position.set(d.x - (x ? 0 : d.way * 0.1), d.y + (DOOR * d.k) / 2, d.z - (x ? d.way * 0.1 : 0)); q.m.rotation.y = s.m.rotation.y; q.m.scale.set(DOOR, DOOR * d.k, 1); q.m.material.opacity = 0.93 + 0.05 * Math.sin(now / 300); } } }
     // the three computers one could be reading

@@ -7,7 +7,7 @@ export class Dummies {
     for (let i = 0; i < n; i++) { const look = { hat: 'none', body: keys(BODIES)[i % keys(BODIES).length], flame: keys(FLAMES)[i % keys(FLAMES).length] }; const d = { slot: 200 + i, role: 'runner', alive: true, connected: true, held: null, hist: [], look, name: `Dummy ${i + 1}`, yaw: rnd() * 6.28, t: rnd() * 9, turnAt: 0, vel: { x: 0, y: 0, z: 0 }, backAt: 0 }; this.m.set(d.slot, d); this.place(d, free[i % free.length], now); }
   }
   get(slot) { return this.m.get(slot); }
-  place(d, p, now) { d.pos = { x: p.x, y: p.y, z: p.z }; d.vel = { x: 0, y: 0, z: 0 }; d.alive = true; d.held = null; d.gone = d.bleedAt = d.cold = d.safe = d.ko = d.guard = d.outUntil = 0; d.rag = null; d.role = 'runner'; d.hist.length = 0; this.pose(d, now); }
+  place(d, p, now) { d.pos = { x: p.x, y: p.y, z: p.z }; d.vel = { x: 0, y: 0, z: 0 }; d.alive = true; d.held = d.slack = null; d.gone = d.bleedAt = d.cold = d.safe = d.ko = d.guard = d.outUntil = 0; d.rag = null; d.role = 'runner'; d.hist.length = 0; this.pose(d, now); }
   pose(d, now) { // crawls on its arms like a player would
     const f = { x: -Math.sin(d.yaw), z: -Math.cos(d.yaw) }, r = { x: -f.z, z: f.x }, p = d.pos, q = Q(d.yaw), hand = (s) => { const a = d.t * 7 + (s > 0 ? Math.PI : 0), k = Math.cos(a) * 0.3; return { p: { x: p.x + r.x * 0.24 * s + f.x * k, y: p.y - 0.43 + Math.max(0, Math.sin(a)) * 0.2, z: p.z + r.z * 0.24 * s + f.z * k }, q }; };
     d.body = { head: { p: { ...p }, q }, hands: [hand(-1), hand(1)] }; d.hist.push({ t: now, body: d.body }); while (now - d.hist[0].t > 700) d.hist.shift();
@@ -39,7 +39,7 @@ export class Dummies {
   ahead(d) { return [0.35, 0.7].every((r) => this.w.sphereCast({ x: d.pos.x - Math.sin(d.yaw) * r, y: d.pos.y, z: d.pos.z - Math.cos(d.yaw) * r }, 0.05, { x: 0, y: -EYE - 0.7, z: 0 })); }
   /** Height above the floor if there is one within `max`, else 0. */
   floor(d, max) { const h = this.w.sphereCast(d.pos, 0.1, { x: 0, y: -(max - 0.1), z: 0 }); return h ? h.t * (max - 0.1) + 0.1 : 0; }
-  list() { return [...this.m.values()].map((d) => ({ slot: d.slot, name: d.name, level: 0, look: d.look, role: d.role, alive: d.alive, escaped: false, ready: false, on: true, bot: true, gone: d.gone || undefined, bleed: d.bleedAt || undefined, held: d.held && { by: d.held.by.slot, hand: d.held.hand, part: d.held.part } })); }
+  list() { return [...this.m.values()].map((d) => ({ slot: d.slot, name: d.name, level: 0, look: d.look, role: d.role, alive: d.alive, escaped: false, ready: false, on: true, bot: true, gone: d.gone || undefined, bleed: d.bleedAt || undefined, held: d.held && { by: d.held.by.slot, hand: d.held.hand, part: d.held.part, till: d.held.till } })); }
   snap() { return [...this.m.values()].filter((d) => d.alive && d.body).map((d) => ({ slot: d.slot, body: d.body, m: d, flags: F_GROUND })); }
 }
 const lineOk = (w, a, b) => !w.sphereCast(a, 0.02, { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z });

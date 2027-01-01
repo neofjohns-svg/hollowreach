@@ -53,6 +53,19 @@ export function press(room, m, d) {
   const K = m.hack, c = K?.check; if (!c || d.id !== c.id || typeof d.u !== 'number') return; const now = room.now, mine = needle(c, now); if (d.u < 0) return; /* it has not started yet */ if (inWhite(c, d.u) && Math.abs(mine - d.u) * c.spin * 1000 < C.late) { K.check = null; room.send(m, { t: 'check', id: c.id, st: 'hit' }); } else miss(room, m, now);
 }
 
+// ---------------------------------------------------------------- in the monster's hand
+/** Somebody has been picked up: when it will have to let go (server time). Whoever it drops and picks up again does not start from the beginning. */
+export function clasp(o, now) { const H = F.hold, s = o.slack; o.slack = null; return Math.round(now + (s && now - s.at < H.same * 1000 ? Math.min(s.ms, H.time * 1000) : H.time * 1000)); }
+/** One pull of a trigger by whoever is held: that much sooner they are out. Nobody, and no machine, pulls faster than may count. */
+export function wriggle(room, o) {
+  const H = F.hold, h = o.held, now = room.now; if (!h?.till || h.hand > 1 || room.game !== 'flee' || !o.alive) return false; h.pool = Math.min(H.burst, (h.pool ?? H.burst) + ((now - (h.pulled ?? now)) / 1000) * H.most); h.pulled = now; if (h.pool < 1) return false;
+  h.pool--; h.till = Math.round(h.till - H.pull * 1000); room.emit({ e: 'tug', slot: o.slot, by: h.by.slot, till: h.till }); return true;
+}
+/** Every tick, for everybody it has in its hand. When their time is up they burst out of it, and get a head start. */
+export function strain(room, m, o, now) {
+  const H = F.hold; if (!room.members.has(o.slot) && now > (o.tugAt || 0)) { o.tugAt = now + 280 + randomInt(140); wriggle(room, o); } /* a dummy does what a player would, in no great hurry */ if (now < o.held.till) return;
+  const a = m.body?.head.p, b = o.body?.head.p, x = a && b ? b.x - a.x : 0, z = a && b ? b.z - a.z : 1, l = Math.hypot(x, z) || 1; o.safe = now + H.safe * 1000; room._letGo(m, { x: (x / l) * H.out, y: H.up, z: (z / l) * H.out }, true);
+}
 // ---------------------------------------------------------------- freeze pods
 const anybody = (room, slot) => room.members.get(slot) || room.dummies?.get(slot);
 /** In they go: out of the hand that had them, if one had. They stay until somebody gets them out, or until they have been in pods for a minute altogether. */
