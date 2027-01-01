@@ -33,6 +33,7 @@ These cannot be verified without a physical Quest. The automated tests cover gam
 - [ ] The mimic moves like a person: jumps, hesitates, sometimes flies far too high, and drops through the holes in the Backrooms; one second beside it is enough to be taken, and still feels fair
 - [ ] Infection: whoever is killed is back as a monster within three seconds, and knows what happened; growing to twice the size is not dizzying; the last survivors still have a chance against several monsters; smooth with many monsters in view
 - [ ] Shapeshifter: with three or more, can the others tell? Changing size is not dizzying; there is always room to
+- [ ] Skill checks (1.49.0): easy at a fresh computer, tight but fair at one that is nearly done (once round in 1.2 s instead of 1.7, and the white a sixth narrower)
 - [ ] Freezing (1.49.0): the frost growing over one's eyes is frightening and not unpleasant to look at with two eyes; arms that lag behind one's own feel like cold and make nobody sick; it runs at 72 frames with the ice close up
 - [ ] No powers in Flee the Monkey (1.48.0): A and B do nothing for any of the four monsters, and chasing is still fun without them
 - [ ] The punch (1.47.0, Flee the Monkey): a natural swing with the trigger pulled connects, and running or reaching for somebody with a side grip never counts as one; being knocked out is a shock but makes nobody sick; seven and a half seconds on the floor feel right

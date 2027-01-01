@@ -1,6 +1,6 @@
 // Flee the Monkey. Six computers stand about the map, as far apart as they can be. Hack any five and two exits, at opposite ends, can be opened; whoever goes through one is out. One to spare, so that sitting beside a computer stops nobody.
 // Who is hacking, how far it has got and whether somebody was in time is decided here. The headset says when its owner pressed; whether that can be true, and whether it was in the white, is checked.
-import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { apart, desks, exitsOf, inWhite, keysOf, needle, podArms, podFront, podGrip, podHead, podSpots, spread } from '../shared/flee.js'; import { hunters } from './games.js'; import { out as cold } from './punch.js';
+import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { apart, circleAt, desks, exitsOf, inWhite, keysOf, needle, podArms, podFront, podGrip, podHead, podSpots, spread } from '../shared/flee.js'; import { hunters } from './games.js'; import { out as cold } from './punch.js';
 const F = RULES.flee, C = F.check, between = ([a, b]) => a + ((b - a) * randomInt(10000)) / 10000;
 const places = new Map(), placesOf = (room) => { let p = places.get(room.mapId); if (!p) { const w = staticWorld(room.mapId); const l = desks(room.map, w); places.set(room.mapId, (p = { desks: l, pods: podSpots(l, w), exits: exitsOf(room.map, w) })); } return p; };
 
@@ -24,8 +24,8 @@ export function tickFlee(room, dt, now) {
     const H = m.hack; let at = H && handsOn(m, H.pc.keys, F.reach + 0.08) ? H.pc : null; if (H && at) H.seen = now; else if (H && now - H.seen < F.slip * 1000) at = H.pc; /* a hand may slip */ else if (H) { leave(room, m, now); }
     if (!m.hack) { const pc = O.pcs.find((c) => c.p < 1 && handsOn(m, c.keys, F.reach)); if (!pc || [...room.all].filter((q) => q.hack?.pc === pc).length >= F.most) continue; m.hack = { pc, seen: now, next: between(C.first), check: null, sec: 0 }; }
     const K = m.hack, pc = K.pc; if (pc.p >= 1) { m.hack = null; continue; }
-    if (K.check) { if (now > K.check.at + (K.check.from + C.white) * C.spin * 1000 + C.late) miss(room, m, now); else continue; } /* while the needle goes round they hack nothing */
-    if (now < pc.err) continue; pc.n++; K.sec += dt; pc.by.set(m.slot, (pc.by.get(m.slot) || 0) + dt); if ((K.next -= dt) <= 0) { K.next = between(C.every); K.check = { id: (room.checks = (room.checks || 0) + 1), at: now + C.ready * 1000, from: +between(C.from).toFixed(3) }; room.send(m, { t: 'check', pc: O.pcs.indexOf(pc), ...K.check }); }
+    if (K.check) { if (now > K.check.at + (K.check.from + K.check.white) * K.check.spin * 1000 + C.late) miss(room, m, now); else continue; } /* while the needle goes round they hack nothing */
+    if (now < pc.err) continue; pc.n++; K.sec += dt; pc.by.set(m.slot, (pc.by.get(m.slot) || 0) + dt); if ((K.next -= dt) <= 0) { K.next = between(C.every); K.check = { id: (room.checks = (room.checks || 0) + 1), at: now + C.ready * 1000, from: +between(C.from).toFixed(3), ...circleAt(pc.p) }; room.send(m, { t: 'check', pc: O.pcs.indexOf(pc), ...K.check }); }
   }
   for (const c of O.pcs) { if (c.was !== c.n) { c.was = c.n; room.objDirty = true; } if (!c.n) continue; c.p = Math.min(1, c.p + dt / F.one[c.n]); room.objDirty = true; if (c.p >= 1) finish(room, c, now); }
   // the exits: locked until there is power, then twelve seconds with a hand on the panel, in one go
@@ -50,7 +50,7 @@ function miss(room, m, now) {
 function leave(room, m, now) { if (m.hack?.check && now > m.hack.check.at - C.ready * 500) miss(room, m, now); else if (m.hack?.check) room.send(m, { t: 'check', id: m.hack.check.id, st: 'off' }); m.hack = null; room.objDirty = true; }
 /** They pressed. u: how far round their needle was. It can only have been where ours was, give or take the way here. */
 export function press(room, m, d) {
-  const K = m.hack, c = K?.check; if (!c || d.id !== c.id || typeof d.u !== 'number') return; const now = room.now, mine = needle(c, now); if (d.u < 0) return; /* it has not started yet */ if (inWhite(c, d.u) && Math.abs(mine - d.u) * C.spin * 1000 < C.late) { K.check = null; room.send(m, { t: 'check', id: c.id, st: 'hit' }); } else miss(room, m, now);
+  const K = m.hack, c = K?.check; if (!c || d.id !== c.id || typeof d.u !== 'number') return; const now = room.now, mine = needle(c, now); if (d.u < 0) return; /* it has not started yet */ if (inWhite(c, d.u) && Math.abs(mine - d.u) * c.spin * 1000 < C.late) { K.check = null; room.send(m, { t: 'check', id: c.id, st: 'hit' }); } else miss(room, m, now);
 }
 
 // ---------------------------------------------------------------- freeze pods

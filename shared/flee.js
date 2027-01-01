@@ -34,7 +34,9 @@ export function exitsOf(map, w) {
 }
 /** The middle of a computer's keyboard. */
 export const keysOf = (d) => ({ x: d.x - Math.sin(d.yaw) * F.keys[0], y: d.y + F.keys[1], z: d.z - Math.cos(d.yaw) * F.keys[0] });
+/** The circle that comes up at a computer that is p (0..1) done: how long the needle takes to go round (s), and how much of it is white. */
+export const circleAt = (p) => { const { spin, white } = F.check, k = Math.max(0, Math.min(1, p)); return { spin: +(spin[0] + (spin[1] - spin[0]) * k).toFixed(3), white: +(white[0] + (white[1] - white[0]) * k).toFixed(4) }; };
 /** How much of the circle the needle has been round, 0..1 and on. now: server time. */
-export const needle = (c, now) => (now - c.at) / 1000 / F.check.spin;
+export const needle = (c, now) => (now - c.at) / 1000 / c.spin;
 /** Is that in the white? */
-export const inWhite = (c, u) => u >= c.from - 0.008 && u <= c.from + F.check.white + 0.008;
+export const inWhite = (c, u) => u >= c.from - 0.008 && u <= c.from + c.white + 0.008;
