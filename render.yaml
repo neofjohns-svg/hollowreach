@@ -1,7 +1,7 @@
 # Render blueprint: HTTPS + WebSockets out of the box, which WebXR needs.
 services:
   - type: web
-    name: hollowreach
+    name: hollowreach # the game is called HUSH now; with another name here Render would set up a second server, at another address
     runtime: docker
     plan: free # sleeps when idle and forgets its files; players keep their own progress, see SAVE_KEY
     healthCheckPath: /healthz

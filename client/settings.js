@@ -1,5 +1,5 @@
 // Player preferences, kept on the device.
-const KEY = 'hollowreach.settings';
+const KEY = 'hollowreach.settings'; // the game's first name, see net.js
 export const OPTIONS = {
   turn: { label: 'Turning', values: ['snap30', 'snap45', 'snap60', 'smooth', 'off'], names: ['Snap 30°', 'Snap 45°', 'Snap 60°', 'Smooth', 'Off'], tab: 'move' },
   jump: { label: 'Push strength', values: [0.95, 1.05, 1.15, 1.25], names: ['Gentle', 'Soft', 'Standard', 'Springy'], tab: 'move' },

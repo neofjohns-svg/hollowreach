@@ -8,7 +8,7 @@ if (secure) { // keep one certificate so the headset only has to accept it once
   if (!fs.existsSync(f)) fs.writeFileSync(f, JSON.stringify(selfSigned()), { mode: 0o600 }); tls = JSON.parse(fs.readFileSync(f, 'utf8'));
 }
 const srv = createServer({ dist, dataDir, tls, log: (m) => console.log(new Date().toISOString(), m) });
-await srv.listen(port); const s = secure ? 'https' : 'http'; console.log(`Hollowreach is running:\n  ${s}://localhost:${port}`);
+await srv.listen(port); const s = secure ? 'https' : 'http'; console.log(`HUSH is running:\n  ${s}://localhost:${port}`);
 MAP_IDS.forEach((id, i) => setTimeout(() => staticWorld(id), 3000 + i * 4000)); // have every map ready before someone's round needs it, one at a time so the page still answers
 if (secure) for (const ip of lanIPs()) console.log(`  ${s}://${ip}:${port}   <- open this in the headset's browser`);
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { srv.stop(); process.exit(0); });

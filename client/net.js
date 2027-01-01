@@ -1,6 +1,6 @@
 // Connection, clock sync, automatic reconnection.
 import { VERSION, MSG_SNAP, MSG_VOICE, decodeSnap } from '../shared/protocol.js';
-const KEY = 'hollowreach.token', SAVE = 'hollowreach.save';
+const KEY = 'hollowreach.token', SAVE = 'hollowreach.save'; // the game's first name. It stays: under another one nobody would find what they have saved
 export class Net extends EventTarget {
   constructor() { super(); this.offset = 0; this.rtt = 999; this.tries = 0; this.ok = false; this.on = {}; this.bytesIn = 0; this.stopped = false; }
   connect() {

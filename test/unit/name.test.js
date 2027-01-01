@@ -1,0 +1,10 @@
+// What the game is called, and the few places where its first name has to stay.
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path'; const root = path.resolve(import.meta.dirname, '../..'), read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+test('it is called HUSH wherever somebody can read it', () => {
+  assert.match(read('client/index.html'), /<title>HUSH<\/title>[^]*<h1>HUSH<\/h1>/); const m = JSON.parse(read('client/manifest.webmanifest')); assert.deepEqual([m.name, m.short_name], ['HUSH', 'HUSH']); assert.match(read('client/ui.js'), /this\.head\('HUSH'\)/); assert.match(read('shared/maps/detail/gym.js'), /'HUSH'/);
+  const left = []; for (const d of ['client', 'server', 'shared', 'shared/maps', 'shared/maps/detail']) for (const f of fs.readdirSync(path.join(root, d))) { if (!/\.(js|html|webmanifest|svg)$/.test(f)) continue; read(`${d}/${f}`).split('\n').forEach((l) => { const t = l.replaceAll(/'hollowreach\.(token|save|settings|local)'|'hollowreach (practice)?'/g, ''); if (/hollowreach/i.test(t)) left.push(`${d}/${f}: ${t.slice(0, 80)}`); }); } assert.deepEqual(left, []);
+});
+test('but what people have saved is still found: under these very names', () => {
+  assert.match(read('client/net.js'), /'hollowreach\.token', SAVE = 'hollowreach\.save'/); assert.match(read('client/settings.js'), /'hollowreach\.settings'/); assert.match(read('server/profiles.js'), /hash\('hollowreach ' \+ process\.env\.RENDER_SERVICE_ID\)/); assert.match(read('server/profiles.js'), /MILL = 'hollowreach practice'/); assert.match(read('render.yaml'), /^ {4}name: hollowreach\b/m);
+});
+test('the page says truly what happens to somebody’s voice', () => { const t = read('client/index.html'); assert.match(t, /you are asked once whether the monster may use your voice/); assert.match(t, /while you are in a room, never saves them, and forgets them when you leave/); assert.doesNotMatch(t, /until the round is over/); });

@@ -1,6 +1,8 @@
-# Hollowreach
+# HUSH
 
 A multiplayer VR horror game for Meta Quest 2 and 3 where your arms are your legs. It runs in the headset's browser from a URL.
+
+It used to be called Hollowreach. The repository, the address of the running game and the names under which progress is saved still say so: changing those would cost players their progress, or move the game to another address.
 
 2 to 10 gorillas each carry a lantern round their neck. One of them, picked at random, becomes *the Hush* and hunts by it. It has three and a half minutes to kill everybody. Relight the relays, bring ember cells to a gate and get out when it opens, or simply outlive it. Once a minute, everybody shows through the walls for a few seconds. Whoever is out goes to the lobby and watches the rest on a screen, through the eyes of the Hush and of a survivor.
 
