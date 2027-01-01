@@ -24,7 +24,7 @@ export const RULES = {
   // the exits: how long it takes to open one (s), how near the panel a hand has to be and how high that is (m)
   flee: { time: 900, start: 15, one: [0, 64, 32, 20], most: 3, pcs: 6, need: 5, reach: 0.36, keys: [0.37, 0.58], slip: 0.45, check: { spin: 1.7, white: 0.15, from: [0.38, 0.8], first: [3, 6], every: [5, 10], ready: 0.6, late: 450 }, jam: 3, shown: 6, door: 12, padReach: 0.34, padUp: 0.95,
     // the freeze pods: how many there are; how long anybody can be in them, all told (s); how long somebody else has to hold the handle to get them out (s), how near their hand has to be and where the handle is: how far in front, to the side, how high; how near the middle a monster has to bring whoever it holds (m); how long they are left alone once out (s); what a first catch earns a monster, and getting somebody out a runner
-    pods: { many: 8, time: 60, free: 3, reach: 0.38, grip: [0.52, 0.44, 0.85], near: 1.2, head: 0.95, safe: 2.5, slot: 230, xp: 40, saved: 60 } },
+    pods: { many: 8, time: 60, free: 3, reach: 0.38, grip: [0.57, 0.49, 0.85], near: 1.2, head: 0.95, safe: 2.5, slot: 230, xp: 40, saved: 60 } },
   // infection: how far from everybody alive a new monster comes up (m)
   rise: { clear: 12 },
   // the shapeshifter: how long it can show itself, how long before it can again, and before the next disguise

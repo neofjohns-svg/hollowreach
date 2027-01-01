@@ -80,7 +80,7 @@ const SLEEVE = `
 export const apeMat = new THREE.ShaderMaterial({
   uniforms: U, vertexShader: `attribute vec4 nrm,col,bi,bw; attribute float iRow; uniform highp sampler2D uBones; uniform vec3 uAmb; varying vec3 vL,vW,vN,vP,vQ,vC; varying vec4 vS; flat varying vec4 vT,vF; flat varying float vY; ${HEAD}${MIRV}
 ${SKIN}#ifndef HUSH
- varying vec2 vZ;
+ varying vec2 vZ; flat varying vec2 vI; // ice on it: how far it has got, and how badly it is cracked
 #endif
 #ifdef OWN
  varying float vUp; // how far down the upper arm: 0 the shoulder, 1 the elbow
@@ -111,7 +111,7 @@ ${SKIN}#ifndef HUSH
 #ifndef HUSH
     bool tag=col.a*255.<.5||col.a*255.>5.; // the plate round its neck stays with the chest
     if(x.z>.5){ vec4 y=tex(44); float k=tag?0.:(1.-wh-wa)*(1.-smoothstep(-.365,-.262,p.y)); if(k>0.){ w.xyz=mix(w.xyz,at(10,p),k); w.xyz=mix(w.xyz,mix(at(0,vec3(0.,p.y,.04)),at(10,vec3(0.,p.y,.04)),k),y.x*4.*k*(1.-k)); raw=max(raw,y.y*smoothstep(.35,1.,4.*k*(1.-k))); } raw=max(raw,(p.x>0.?y.z:y.w)*smoothstep(.3,1.,4.*wa*(1.-wa))); }
-    vZ=vec2(0.); vec4 y1=tex(34); if(y1.w>.5){ vec4 y0=tex(33); vec3 e=w.xyz-y0.xyz; float f=exp(-dot(e,e)/(y0.w*y0.w)),c=tex(35).x; w.xyz+=normalize(n)*.0065+y1.xyz*f; w.xyz=mix(w.xyz,y0.xyz+y1.xyz,c); vZ=vec2(f,y1.w-1.); } // a skin on its way off: held at one point (33: where, and how wide the grip is) and drawn away from there (34: how far; how torn it is); 35: gathering in the hand
+    vI=tex(35).yz; vZ=vec2(0.); vec4 y1=tex(34); if(y1.w>.5){ vec4 y0=tex(33); vec3 e=w.xyz-y0.xyz; float f=exp(-dot(e,e)/(y0.w*y0.w)),c=tex(35).x; w.xyz+=normalize(n)*.0065+y1.xyz*f; w.xyz=mix(w.xyz,y0.xyz+y1.xyz,c); vZ=vec2(f,y1.w-1.); } // a skin on its way off: held at one point (33: where, and how wide the grip is) and drawn away from there (34: how far; how torn it is); 35: gathering in the hand
     int ms=int(vF.w+.5); if(ms>0){ int rg=wa>=.5?(p.x>0.?2:4):wh>=.5?1:tag||p.y>-.285?8:16; if((ms&rg)!=0){ raw=1.; float s=p.x>0.?1.:-1.;
       if((ms&8)==0) w.xyz=rg==1?at(0,vec3(0.,-.115,.05)):rg==16?at(0,vec3(0.,-.262,.04)):at(0,vec3(s*.16,-.178,.005));
       else if((ms&16)==0) w.xyz=at(0,vec3(0.,-.31,.04)); else if((ms&1)==0) w.xyz=at(1,vec3(0.,-.1,.05)); else if((ms&2)==0) w.xyz=at(4,vec3(.215,-.205,.005)); else w.xyz=at(7,vec3(-.215,-.205,.005)); } }
@@ -132,9 +132,9 @@ ${SKIN}#ifndef HUSH
  varying float vUp;
 #endif
 #ifndef HUSH
- varying vec2 vZ;
+ varying vec2 vZ; flat varying vec2 vI;
 #endif
-  void main(){ glass();${SLEEVE} float left=1.,thin=0.;
+  void main(){ glass();${SLEEVE} float left=1.,thin=0.,ice=0.;
 #ifndef HUSH
     if(vZ.y>0.){ float s=vZ.x*(1.-vZ.x)*4.,h=nz(vec3(vP.xy*5.5+vP.z*2.,4.)); thin=clamp(s*1.3-.1,0.,1.)*smoothstep(0.,.35,vZ.y); if(h<thin*vZ.y*1.15-.12) discard; } // where it is stretched furthest it gets thin, and opens
 #endif
@@ -154,8 +154,16 @@ ${SKIN}#ifndef HUSH
         n=normalize(n+bare*(1.-skull)*.3*thin*cos(wave)*normalize(vec3(n.z,.15,-n.x))); c=mix(mix(c,vec3(.12,.002,.004),lip*.92),meat,bare); wet=max(wet*(1.-bare),max(bare*(.1+.32*strand*groove)*(1.-.75*skull),lip*.7)); sheen*=1.-max(bare,lip); hot*=1.-bare; }
       if(bareness>.3&&k>3.1&&vP.y>-.02){ float q=length(vec2(abs(vP.x)-.0405,vP.y-.0165)),b=smoothstep(.3,.45,bareness); vec3 e=mix(vec3(.012),vec3(.8,.76,.68),smoothstep(.0035,.005,q)); e=mix(e,vec3(.4,.03,.02),smoothstep(.0125,.0205,q)*.8); c=mix(c,e,b); hot+=b*e*.22; } // nothing left to blink with
       float gore=vT.w<-.5?vT.w+2.:vT.w; if(gore>.01&&k<3.){ float b=1.55*texture(uTex,vec3(vP.xy*1.3+vP.z*vec2(.9,.4),4.)).g+.5*texture(uTex,vec3(vP.zy*2.9+vP.x,4.)).g+.3; b=clamp(b,0.,1.); b=smoothstep(.95-gore,1.1-gore,b); float h=texture(uTex,vec3(vP.xy*3.9+vP.z,21.)).r*5.13; c=mix(c,vec3(.15,.003,.005)*(.45+.55*h),b*.94); wet=max(wet,b*(.18+.2*clamp(h,0.,1.5))); sheen*=1.-b; }
+#ifndef HUSH
+      if(vI.x>0.){ // rime: from the hands and feet upwards, needles at the edge of it, and behind them everything turns to ice
+        float need=nz(vec3(vP.xy*6.3+vP.zx*2.7,4.)),big=nz(vec3(vP.xy*1.9+vP.z*vec2(1.3,.6),4.)),d=mix(-1.12,.36,vI.x)-vP.y-.2*(big-.5)-.09*(need-.5); ice=smoothstep(0.,.17,d); float edge=smoothstep(-.11,.01,d)*(1.-ice),tip=texture(uTex,vec3(vP.xy*3.9+vP.z,21.)).r*5.13;
+        float rime=clamp(ice*(.42+.75*need+.3*n.y)+edge*smoothstep(.5,.62,need),0.,1.); vec3 deep=mix(vec3(.05,.15,.25),vec3(.17,.38,.54),big),white=vec3(.66,.83,.93)*(.55+.5*tip);
+        c=mix(c*mix(vec3(1.),vec3(.5,.74,1.),max(ice,edge*.6)),mix(deep,white,rime),max(ice*(.5+.38*vI.x),edge*rime*.85)); wet=max(wet*(1.-ice),ice*(.95-.55*rime)); sheen*=1.-ice; hot=hot*(1.-ice)+ice*(.012+.05*rime)*vec3(.35,.75,1.);
+        hot+=ice*.55*step(.9935,fract(sin(dot(floor(vP*150.),vec3(12.9898,78.233,37.719)))*43758.5453))*pow(max(dot(n,v),0.),2.); // a glint here and there
+        if(vI.y>0.){ float q=min(abs(big-.5),.75*abs(nz(vec3(vP.zy*2.7+vP.x,4.))-.5)),g=smoothstep(.05*vI.y+.004,0.,q); c=mix(c,vec3(.9,.97,1.),g); hot+=g*vI.y*vec3(.3,.5,.62); } }
+#endif
       vec3 l=vL*uGain+lamp(vW,n)*min(1.,.22+.5*length(vW-uLampP)); float r=1.-max(dot(n,v),0.); c=c*l+(vT.rgb*.3+.012)*l*r*r*r*sheen;
-      if(wet>0.){ vec3 t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*vec3(1.,.82,.8); } gl_FragColor=finish((c+hot)*left,vW); }
+      if(wet>0.){ vec3 t=uLampP-vW; float d=length(t); vec3 h=normalize(v+t/d); float g=pow(max(dot(n,h),0.),46.)+.12*pow(max(dot(n,h),0.),7.); c+=wet*g*(uLampC*.8/(1.+.32*d*d)+vL*uGain*.22)*mix(vec3(1.,.82,.8),vec3(.8,.95,1.)*1.5,ice); } gl_FragColor=finish((c+hot)*left,vW); }
   #include <colorspace_fragment>
   }`,
 });

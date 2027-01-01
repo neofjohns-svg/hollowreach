@@ -1,7 +1,7 @@
 // One lobby: membership, round state machine, objectives, grabs and kills, voice routing. 30 Hz.
 import { randomInt } from 'node:crypto';
 import { RULES as R, GAMES, powersOf, PULL, GONE, bleedOut, relaysNeeded, cellsNeeded, heldHead, wring, twistOf, revealed, roundTime, headStart } from '../shared/rules.js';
-import { podHead } from '../shared/flee.js'; import { out, punch, strays } from './punch.js'; import { MAP_IDS, HORROR_MAPS, bigOf, getMap } from '../shared/maps/index.js';
+import { inTube, podHead } from '../shared/flee.js'; import { out, punch, strays } from './punch.js'; import { MAP_IDS, HORROR_MAPS, bigOf, getMap } from '../shared/maps/index.js';
 import { encodeSnap, readMade, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, F_LIGHT, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
@@ -279,7 +279,7 @@ export class Room {
   /** Pin a held player's body to the monster's hand, whatever their own client says. */
   _carry(o, body) {
     const by = o.held.by, iced = o.held.hand === 3, wrapped = o.held.hand === 2 || iced; if (!by.body && !iced) return; const h = iced ? podHead(by) : wrapped ? reeled(o, this.now) : heldHead(by.body.hands[o.held.hand].p), p = body.head.p, d = { x: h.x - p.x, y: h.y - p.y, z: h.z - p.z }, mv = (q) => ({ p: { x: q.p.x + d.x, y: q.p.y + d.y, z: q.p.z + d.z }, q: q.q });
-    for (const q of body.hands) if (!(dist(q.p, p) < 1.7)) return; o.body = { head: { p: h, q: body.head.q }, hands: wrapped ? pinned(h, body.head.q) : body.hands.map(mv) }; o.flags = 0; o.hist.push({ t: this.now, body: o.body }); while (this.now - o.hist[0].t > 700) o.hist.shift();
+    for (const q of body.hands) if (!(dist(q.p, p) < 1.7)) return; o.body = { head: { p: h, q: body.head.q }, hands: iced ? body.hands.map((q) => ({ p: inTube(by, mv(q).p), q: q.q })) : wrapped ? pinned(h, body.head.q) : body.hands.map(mv) }; o.flags = 0; o.hist.push({ t: this.now, body: o.body }); while (this.now - o.hist[0].t > 700) o.hist.shift();
   }
   _tickHold(now) { for (const m of hunters(this)) { const o = m.holding; if (!o) continue; if (o.body) this._carry(o, o.body); if (this.game !== 'flee' && now - o.held.at > R.holdMax * 1000) this._letGo(m); } } // where there are pods to carry them to, for as long as it likes
   /** The other hand has done its work: the head pulled off or the neck wrung, and they are dead; an arm or everything below the waist, and they bleed, wherever they get to with what they have left. */
