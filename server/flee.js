@@ -1,6 +1,6 @@
 // Flee the Monkey. Six computers stand about the map, as far apart as they can be. Hack any five and two exits, at opposite ends, can be opened; whoever goes through one is out. One to spare, so that sitting beside a computer stops nobody.
 // Who is hacking, how far it has got and whether somebody was in time is decided here. The headset says when its owner pressed; whether that can be true, and whether it was in the white, is checked.
-import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { apart, desks, exitsOf, inWhite, keysOf, needle, podFront, podGrip, podHead, podSpots, spread } from '../shared/flee.js'; import { hunters } from './games.js';
+import { randomInt } from 'node:crypto'; import { RULES } from '../shared/rules.js'; import { staticWorld } from '../shared/maps/index.js'; import { dist } from '../shared/math.js'; import { apart, desks, exitsOf, inWhite, keysOf, needle, podFront, podGrip, podHead, podSpots, spread } from '../shared/flee.js'; import { hunters } from './games.js'; import { out as cold } from './punch.js';
 const F = RULES.flee, C = F.check, between = ([a, b]) => a + ((b - a) * randomInt(10000)) / 10000;
 const places = new Map(), placesOf = (room) => { let p = places.get(room.mapId); if (!p) { const w = staticWorld(room.mapId); const l = desks(room.map, w); places.set(room.mapId, (p = { desks: l, pods: podSpots(l, w), exits: exitsOf(room.map, w) })); } return p; };
 
@@ -18,7 +18,7 @@ const tell = (room, now) => { room.objDirty = false; room.objSent = now; const s
 /** At a computer: which one, what they have put in since they came, when the next circle is due, and the one they have now. */
 const handsOn = (m, p, r) => !!m.body && m.body.hands.some((h, k) => !(m.gone & (1 << k)) && dist(h.p, p) < r);
 export function tickFlee(room, dt, now) {
-  const O = room.obj; if (!O?.pcs) return; const R = room.runnersAlive().filter((m) => m.body && m.connected && !m.held);
+  const O = room.obj; if (!O?.pcs) return; const R = room.runnersAlive().filter((m) => m.body && m.connected && !m.held && !cold(m, now)); // whoever is held or out cold does nothing at all
   for (const m of room.all) if (m.hack && !R.includes(m)) leave(room, m, now); /* caught, or gone: the circle they had is missed */ for (const c of O.pcs) c.n = 0;
   for (const m of R) {
     const H = m.hack; let at = H && handsOn(m, H.pc.keys, F.reach + 0.08) ? H.pc : null; if (H && at) H.seen = now; else if (H && now - H.seen < F.slip * 1000) at = H.pc; /* a hand may slip */ else if (H) { leave(room, m, now); }

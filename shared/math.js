@@ -40,3 +40,5 @@ export function eulerMat(rx, ry, rz) {
   const a = Math.cos(rx), b = Math.sin(rx), c = Math.cos(ry), d = Math.sin(ry), e = Math.cos(rz), f = Math.sin(rz);
   return [c * e + d * b * f, d * b * e - c * f, d * a, a * f, a * e, -b, c * b * f - d * e, d * f + c * b * e, c * a];
 }
+/** How near the way from a to b comes to somebody whose head is at h: to their head, chest or belly. */
+export const near = (a, b, h) => { const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }, n = d.x * d.x + d.y * d.y + d.z * d.z || 1e-9; return Math.min(...[0, -0.22, -0.42].map((y) => { const p = { x: h.x, y: h.y + y, z: h.z }, k = Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y + (p.z - a.z) * d.z) / n)); return dist(p, { x: a.x + d.x * k, y: a.y + d.y * k, z: a.z + d.z * k }); })); };

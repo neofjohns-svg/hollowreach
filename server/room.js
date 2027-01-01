@@ -1,7 +1,7 @@
 // One lobby: membership, round state machine, objectives, grabs and kills, voice routing. 30 Hz.
 import { randomInt } from 'node:crypto';
 import { RULES as R, GAMES, powersOf, PULL, GONE, bleedOut, relaysNeeded, cellsNeeded, heldHead, wring, twistOf, revealed, roundTime, headStart } from '../shared/rules.js';
-import { podHead } from '../shared/flee.js'; import { MAP_IDS, HORROR_MAPS, bigOf, getMap } from '../shared/maps/index.js';
+import { podHead } from '../shared/flee.js'; import { out, punch, strays } from './punch.js'; import { MAP_IDS, HORROR_MAPS, bigOf, getMap } from '../shared/maps/index.js';
 import { encodeSnap, readMade, F_BOOST, F_CARRY, F_GHOST, F_LTOUCH, F_RTOUCH, F_GROUND, F_TEAR, F_LIGHT, SNAP_HZ } from '../shared/protocol.js';
 import { dist } from '../shared/math.js';
 import { MoveValidator, lineClear, doorTester } from './validate.js';
@@ -73,7 +73,7 @@ export class Room {
   spawn(m, at, map = this.mapId) {
     this.fit.leave(m.slot, this.now); silence(this, m); m.shot = null;
     if (m.lick) unlick(this, m); if (m.held?.hand === 2) unlick(this, m.held.by, true); m.holding = m.held = null; m.gone = m.bleedAt = 0; if (map === this.mapId) m.out = false;
-    m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, formOf(m)); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.safe = 0; m.noFlagUntil = this.now + 500;
+    m.epoch = (m.epoch + 1) & 255; m.yaw = at.yaw || 0; m.v = new MoveValidator(map, formOf(m)); m.v.reset(at, this.now); m.hist.length = 0; m.body = null; m.safe = m.ko = m.guard = 0; m.noFlagUntil = this.now + 500;
     this.send(m, { t: 'spawn', map, mode: m.out ? '' : this.mode, pos: { x: at.x, y: at.y, z: at.z }, yaw: m.yaw, epoch: m.epoch, role: formOf(m), game: m.out ? 'hunt' : this.game, turned: m.turned || undefined, ready: m.role === 'monster' && m.readyAt > this.now ? m.readyAt : undefined });
   }
   // ---------------------------------------------------------------- messaging
@@ -110,6 +110,7 @@ export class Room {
       case 'grab': this.tryGrab(m, d); break;
       case 'grip': { const o = m.holding, k = o?.held.hand; if (!o || !m.body || this.game === 'flee') return; o.held.part = Object.hasOwn(PULL, d.part) && !(o.gone & GONE[d.part]) ? d.part : undefined; o.held.q0 = wring(m.body.hands[k].q, m.body.hands[1 - k].q); this.emit({ e: 'grip', slot: o.slot, by: m.slot, part: o.held.part }); break; }
       case 'rip': this.tryRip(m, d.how); break;
+      case 'punch': punch(this, m, d); break;
       case 'mimic': this.sendMimic(m, d); break;
       case 'echo': m.echo = d.v === true; m.makes = m.echo && d.m === true; if (!m.echo) m.tape.length = m.lines.length = 0; if (!m.makes) m.made.length = 0; this.know(m); break; // may what they say be repeated? Nothing is kept until they say so, and nothing once they say no
       case 'line': this.keepLine(m, d); break;
@@ -141,6 +142,7 @@ export class Room {
         if (m.strikes > 25) { this.srv.log(`kick ${m.profile.id} ${why}`); const c = m.conn; this.remove(m); c.close(4003, 'Movement check failed'); return; }
         m.epoch = (m.epoch + 1) & 255; m.v.reset(m.v.pos, now); this.send(m, { t: 'correct', pos: m.v.pos, epoch: m.epoch, why }); return;
       }
+      if (strays(m, p.body.head.p, now)) { m.epoch = (m.epoch + 1) & 255; m.v.reset(m.koPos, now); this.send(m, { t: 'correct', pos: m.koPos, epoch: m.epoch, why: 'out' }); return; }
     } else if (!m.v.w.inBounds(p.body.head.p, 1)) return;
     if (this.inRound && m.role === 'monster' && now < this.huntAt && dist(p.body.head.p, m.lair) > 4.5) { // still locked in the lair
       m.epoch = (m.epoch + 1) & 255; m.v.reset(m.lair, now); this.send(m, { t: 'correct', pos: m.lair, epoch: m.epoch, why: 'lair' }); return;
@@ -173,7 +175,7 @@ export class Room {
   /** What it would say next, see server/talk.js. */
   lineFor(copy, prey, how) { return choose(this, copy, prey, how); }
   /** Watch how they move, for whoever may have to look like them. */
-  study(m, now) { if (this.atHome(m) && (this.fit.beltUnder(m.body.head.p) >= 0 || now < (this.fit.down.get(m.slot) || 0))) return; /* running on the spot is no way to stand about */ const p = m.body.head.p, h = m.v.w.sphereCast(p, 0.1, { x: 0, y: -1.6, z: 0 }); (m.habits ??= new Habits()).add(m.body, m.fists, m.flags, now, h ? h.t * 1.6 + 0.1 : 0); }
+  study(m, now) { if (out(m, now) || (this.atHome(m) && (this.fit.beltUnder(m.body.head.p) >= 0 || now < (this.fit.down.get(m.slot) || 0)))) return; /* running on the spot is no way to stand about */ const p = m.body.head.p, h = m.v.w.sphereCast(p, 0.1, { x: 0, y: -1.6, z: 0 }); (m.habits ??= new Habits()).add(m.body, m.fists, m.flags, now, h ? h.t * 1.6 + 0.1 : 0); }
 
   // ---------------------------------------------------------------- round flow
   tick(dt) {
@@ -305,7 +307,7 @@ export class Room {
   _setDown(o, by, hd, v = { x: 0, y: 0, z: 0 }) {
     const now = this.now; o.held = null; const e = by.body ? by.body.head.p : hd, d = { x: hd.x - e.x, y: hd.y - e.y, z: hd.z - e.z }, w = this.members.has(o.slot) ? o.v.w : this.dummies.w, hit = w.sphereCast(e, 0.2, d), k = hit ? hit.t : 1, pos = { x: e.x + d.x * k, y: e.y + d.y * k, z: e.z + d.z * k }; if (by.puppet) by.clearing(pos); // wherever a mimic got to with them, they can stand up there
     if (this.members.has(o.slot)) { o.epoch = (o.epoch + 1) & 255; o.v.reset(pos, now); o.hist.length = 0; this.send(o, { t: 'correct', pos, epoch: o.epoch, why: 'freed', vel: v }); } else this.dummies.free(o, pos, v);
-    this.emit({ e: 'free', slot: o.slot, by: by.slot }); this.sync();
+    o.koPos = null; o.koAt = now; this.emit({ e: 'free', slot: o.slot, by: by.slot }); this.sync();
   }
   tickExplore(dt, now) {
     tickPowers(this, now); tickChoir(this, now); this._tickHold(now); this._tickBleed(now); this.haunt(dt, now); if (this.obj?.pcs) { tickFlee(this, dt, now); if (this.again && now > this.again) { this.again = 0; this.obj = setUp(this); for (const q of this.all) this.sendObj(q); } if (this.dummies && !hunters(this).length) practise(this, now); } for (const m of this.all) if (!m.alive && now > m.backAt) { m.alive = true; this.spawn(m, pick(this.map.spawns)); this.sync(); }
